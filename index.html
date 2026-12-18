@@ -1049,7 +1049,60 @@ html.dark-mode .passage .celestial.named:hover {
 
 html.dark-mode .passage .active.tag a::before {
 	filter: grayscale(100%) brightness(0) saturate(100%) invert(100%) sepia(22%) saturate(6001%) hue-rotate(304deg) brightness(118%) contrast(87%);
-}</style><script role="script" id="twine-user-script" type="text/twine-javascript">Config.navigation.override = function (destinationPassage) {
+}</style><script role="script" id="twine-user-script" type="text/twine-javascript">/* Execute the handler function each time the event triggers. */
+$(document).on(':passagedisplay', function (ev) {
+	/* Log details about the current moment. */
+	console.group('Details about the current moment');
+	//console.log('buffer:', ev.detail.content);
+	console.log('passage name:', ev.detail.passage.name);
+	console.log('passage tags:', ev.detail.passage.tags);
+	console.groupEnd();
+
+	// Update names in passage
+	if (ev.detail.passage.tags.includes("moment") ||
+		ev.detail.passage.tags.includes("journal")
+	) {
+		const npcNames = State.variables.npcNames;
+		const npcs = State.variables.npcInPassage;
+		
+		// 1st pass: Update NPC names who spoke in passage
+		for (let _person in npcs) {	
+			if (setup.npcNames.hasOwnProperty(_person) && 
+				ev.detail.content.textContent.includes(setup.npcNames[_person]) &&
+				npcNames.hasOwnProperty(_person)) {
+				const _regex = new RegExp("\\b" + RegExp.escape(setup.npcNames[_person]) + "\\b", "g");
+
+				// Walk through text nodes only so interactive links/macros don't break
+				const walker = document.createTreeWalker(ev.detail.content, NodeFilter.SHOW_TEXT, null, false);
+				let node;
+				while (node = walker.nextNode()) {
+					node.nodeValue = node.nodeValue.replaceAll(_regex, npcNames[_person].replace(setup.unsafeChars, ""));
+				}
+			}
+		}
+
+		// 2nd pass: Update other NPC names
+		for (let _person in npcNames) {	
+			if (setup.npcNames.hasOwnProperty(_person) && 
+				ev.detail.content.textContent.includes(setup.npcNames[_person])) {
+				const _regex = new RegExp("\\b" + RegExp.escape(setup.npcNames[_person]) + "\\b", "g");
+
+				// Walk through text nodes only so interactive links/macros don't break
+				const walker = document.createTreeWalker(ev.detail.content, NodeFilter.SHOW_TEXT, null, false);
+				let node;
+				while (node = walker.nextNode()) {
+					node.nodeValue = node.nodeValue.replaceAll(_regex, npcNames[_person].replace(setup.unsafeChars, ""));
+				}
+			}
+		}
+	}
+});
+
+
+// Check progress in collecting journals and verses
+// Progress < 30%: Part I game-over at Clear hill
+// Progress >= 30%: Part I continues to Celestial City
+Config.navigation.override = function (destinationPassage) {
 	if (passage().includes("08-CL") && 
 		destinationPassage.includes("09-CO")) {
 		var vars = State.variables;
@@ -1061,6 +1114,50 @@ html.dark-mode .passage .active.tag a::before {
 	}
 };
 
+
+// Retain progress on loading saved game
+Save.onLoad.add(function(save) {
+	let variables = save.state.history[save.state.index].variables;
+	let loadedVerses = variables.seenVerses;
+	let loadedNames = variables.npcNames;
+	let loadedNPCs = variables.metNPCs;
+	let loadedPlaces = variables.placeNames;
+	let memorizedVerses = recall("seenVerses", []);
+	let memorizedNames = recall("npcNames", {});
+	let memorizedNPCs = recall("metNPCs", []);
+	let memorizedPlaces = recall("placeNames", {});
+
+	let npcNames = {};
+	for (const npc of setup.npcs) {
+		if (loadedNames.hasOwnProperty(npc)) {
+			npcNames[npc] = loadedNames[npc];
+		} else if (memorizedNames.hasOwnProperty(npc)) {
+			npcNames[npc] = memorizedNames[npc];
+		}
+	}
+	memorize("npcNames", npcNames);
+
+	let placeNames = {};
+	for (const spot of setup.places) {
+		if (loadedPlaces.hasOwnProperty(spot)) {
+			placeNames[spot] = loadedPlaces[spot];
+		} else if (memorizedPlaces.hasOwnProperty(spot)) {
+			placeNames[spot] = memorizedPlaces[spot];
+		}
+	}
+	memorize("placeNames", placeNames);
+
+	if (loadedNPCs.length >= memorizedNPCs.length) {
+		memorize("metNPCs", loadedNPCs);
+	}
+
+	if (loadedVerses.length >= memorizedVerses.length) {
+		memorize("seenVerses", loadedVerses);
+	}
+});
+
+
+// Settings menu
 var settingFontNames = ["(Default)", "Dejavu Sans", "Garamond", "Courier New"];
 var settingFontHandler = function () {
 	var $html = $("html");
@@ -1085,7 +1182,6 @@ Setting.addList("font", {
 	onInit   : settingFontHandler,
 	onChange : settingFontHandler
 });
-
 
 var settingFontSizeNames = ["(Default)", "large", "x-large", "xx-large"];
 var settingFontSizeHandler = function () {
@@ -1126,47 +1222,6 @@ Setting.addToggle("darkMode", {
 	default  : true,
 	onInit   : settingDarkModeHandler,
 	onChange : settingDarkModeHandler
-});
-
-
-Save.onLoad.add(function(save) {
-	let variables = save.state.history[save.state.index].variables;
-	let loadedVerses = variables.seenVerses;
-	let loadedNames = variables.npcNames;
-	let loadedNPCs = variables.metNPCs;
-	let loadedPlaces = variables.placeNames;
-	let memorizedVerses = recall("seenVerses", []);
-	let memorizedNames = recall("npcNames", {});
-	let memorizedNPCs = recall("metNPCs", []);
-	let memorizedPlaces = recall("placeNames", {});
-
-	let npcNames = {};
-	for (const npc of setup.npcs) {
-		if (loadedNames.hasOwnProperty(npc)) {
-			npcNames[npc] = loadedNames[npc];
-		} else if (memorizedNames.hasOwnProperty(npc)) {
-			npcNames[npc] = memorizedNames[npc];
-		}
-	}
-	memorize("npcNames", npcNames);
-
-	let placeNames = {};
-	for (const spot of setup.places) {
-		if (loadedPlaces.hasOwnProperty(spot)) {
-			placeNames[spot] = loadedPlaces[spot];
-		} else if (memorizedPlaces.hasOwnProperty(spot)) {
-			placeNames[spot] = memorizedPlaces[spot];
-		}
-	}
-	memorize("placeNames", placeNames);
-
-	if (loadedNPCs.length >= memorizedNPCs.length) {
-		memorize("metNPCs", loadedNPCs);
-	}
-
-	if (loadedVerses.length >= memorizedVerses.length) {
-		memorize("seenVerses", loadedVerses);
-	}
 });</script><tw-tag name="built-in" color="blue"></tw-tag><tw-tag name="gospel" color="green"></tw-tag><tw-tag name="spirit" color="blue"></tw-tag><tw-tag name="faith" color="blue"></tw-tag><tw-tag name="widget" color="blue"></tw-tag><tw-tag name="love" color="red"></tw-tag><tw-tag name="sin" color="blue"></tw-tag><tw-tag name="hope" color="yellow"></tw-tag><tw-tag name="death" color="purple"></tw-tag><tw-tag name="moment" color="green"></tw-tag><tw-tag name="righteousness" color="orange"></tw-tag><tw-tag name="truth" color="orange"></tw-tag><tw-tag name="crossover" color=""></tw-tag><tw-tag name="wilderness" color=""></tw-tag><tw-tag name="old_monument" color=""></tw-tag><tw-tag name="city_of_Zion" color=""></tw-tag><tw-tag name="slough" color=""></tw-tag><tw-tag name="gate" color=""></tw-tag><tw-tag name="manor" color=""></tw-tag><tw-tag name="gulf" color=""></tw-tag><tw-tag name="mountain_#1" color=""></tw-tag><tw-tag name="narrow_way" color=""></tw-tag><tw-tag name="tree" color=""></tw-tag><tw-tag name="mid-hill" color=""></tw-tag><tw-tag name="hilltop" color=""></tw-tag><tw-tag name="narrow_passage" color=""></tw-tag><tw-tag name="lodge" color=""></tw-tag><tw-tag name="foothill" color=""></tw-tag><tw-tag name="valley_#1" color=""></tw-tag><tw-tag name="borders_of_valleys" color=""></tw-tag><tw-tag name="valley_#2" color=""></tw-tag><tw-tag name="cave" color=""></tw-tag><tw-tag name="town_#2" color=""></tw-tag><tw-tag name="plain_#1" color=""></tw-tag><tw-tag name="plain_#2" color=""></tw-tag><tw-tag name="hill_#3" color=""></tw-tag><tw-tag name="meadow" color=""></tw-tag><tw-tag name="castle" color=""></tw-tag><tw-tag name="mountains" color=""></tw-tag><tw-tag name="mountain_#5" color=""></tw-tag><tw-tag name="hill_#6" color=""></tw-tag><tw-tag name="country_#3" color=""></tw-tag><tw-tag name="highway_#1" color=""></tw-tag><tw-tag name="hometown" color=""></tw-tag><tw-tag name="pit" color=""></tw-tag><tw-tag name="promise" color="blue"></tw-tag><tw-tag name="bible" color="red"></tw-tag><tw-tag name="prayer" color="green"></tw-tag><tw-tag name="journal" color="purple"></tw-tag><tw-tag name="anchor" color="yellow"></tw-tag><tw-tag name="river_#1" color=""></tw-tag><tw-tag name="river_#2" color=""></tw-tag><tw-tag name="forest" color=""></tw-tag><tw-tag name="country_#4" color=""></tw-tag><tw-passagedata pid="1" name="01-cover" tags="moment" position="425,300" size="100,100">&lt;center&gt;
 &lt;h1 id=&quot;story-title&quot;&gt;&lt;&lt;include StoryTitle&gt;&gt;
 &lt;small&gt;from this world 
@@ -1302,7 +1357,7 @@ By &lt;&lt;include StoryAuthor&gt;&gt;
 &lt;&lt;set Config.addVisitedLinkClass = true&gt;&gt;
 
 // Regular expressions
-&lt;&lt;set setup.unsafeChars to new RegExp(&quot;[^A-Za-z0-9-:;,.!?()\[\]&#39;\&quot;*£$%/#~=+_|^¬@ ]\s&quot;, &quot;g&quot;)&gt;&gt;
+&lt;&lt;set setup.unsafeChars to new RegExp(&quot;[^a-zA-Z0-9 &#39;\-]&quot;, &quot;g&quot;)&gt;&gt;
 &lt;&lt;set setup.hiddenText to new RegExp(&quot;[^/](linkappend|linkprepend|linkreplace)&quot;, &quot;g&quot;)&gt;&gt;
 &lt;&lt;set setup.greekChars to new RegExp(&quot;[\u0370-\u03FF\u1F00-\u1FFF]&quot;)&gt;&gt;
 &lt;&lt;set setup.verseDelimiter to new RegExp(&quot;[\s]*;[\s]*&quot;, &quot;g&quot;)&gt;&gt;
@@ -1312,17 +1367,25 @@ By &lt;&lt;include StoryAuthor&gt;&gt;
 
 // NPC variables
 &lt;&lt;set setup.npcs to [ 
+	&quot;@&quot;,
 	&quot;1&quot;, &quot;2&quot;, &quot;3&quot;, &quot;4&quot;, &quot;5&quot;, &quot;6&quot;, &quot;7&quot;, &quot;8&quot;, &quot;9&quot;, &quot;10&quot;,
-	&quot;11&quot;, &quot;12&quot;, &quot;13&quot;, &quot;14&quot;, &quot;15&quot;, &quot;16&quot;, &quot;17&quot;,
+	&quot;11&quot;, 
+//	&quot;12&quot;, // Duplicate: Timorous (36) 
+    &quot;13&quot;, &quot;14&quot;, &quot;15&quot;, &quot;16&quot;, &quot;17&quot;,
 	&quot;21&quot;, &quot;Π&quot;, &quot;22&quot;, &quot;23&quot;, &quot;24&quot;, 
 	&quot;Α&quot;, &quot;31&quot;, &quot;32&quot;, &quot;33&quot;, &quot;34&quot;, &quot;35&quot;, &quot;36&quot;, &quot;37&quot;, &quot;38&quot;, &quot;39&quot;,
 	&quot;41&quot;, &quot;42&quot;, &quot;43&quot;, &quot;44&quot;, &quot;45&quot;, &quot;46&quot;, &quot;47&quot;, &quot;48&quot;, 
 	&quot;51&quot;, &quot;52&quot;, &quot;53&quot;, &quot;54&quot;, &quot;55&quot;, &quot;56&quot;, &quot;57&quot;, 
 	&quot;61&quot;, &quot;62&quot;, &quot;63&quot;, &quot;64&quot;, &quot;65&quot;, 
 	&quot;71&quot;, &quot;72&quot;, &quot;73&quot;, &quot;74&quot;, &quot;75&quot;, &quot;76&quot;, &quot;77&quot;, &quot;78&quot;, &quot;79&quot;, 
-	&quot;81&quot;, &quot;82&quot;, &quot;83&quot;, &quot;84&quot;, 
-	&quot;91&quot;, &quot;92&quot;, &quot;93&quot;, &quot;94&quot;, &quot;95&quot;, &quot;96&quot;, &quot;97&quot;, &quot;κ&quot;, &quot;98&quot;, &quot;α&quot;, &quot;99&quot;, 
+	&quot;81&quot;, &quot;82&quot;, 
+//	&quot;83&quot;, // Duplicate: Watchful (38)
+    &quot;84&quot;, 
+	&quot;91&quot;, &quot;92&quot;, &quot;93&quot;, &quot;94&quot;, 
+//	&quot;95&quot;, // Duplicate: Mistrust (37)
+    &quot;96&quot;, &quot;97&quot;, &quot;κ&quot;, &quot;98&quot;, &quot;α&quot;, &quot;99&quot;, 
 	&quot;101&quot;, &quot;λ&quot;, &quot;Ω&quot;, &quot;102&quot;, &quot;103&quot;, 
+    &quot;©&quot;,
 	&quot;201&quot;, &quot;202&quot;, &quot;203&quot;, 
 	&quot;211&quot;,
 	&quot;221&quot;, &quot;222&quot;, &quot;223&quot;, 
@@ -1332,12 +1395,137 @@ By &lt;&lt;include StoryAuthor&gt;&gt;
 	&quot;261&quot;, &quot;262&quot;, &quot;263&quot;, &quot;264&quot;, &quot;265&quot;, &quot;266&quot;, &quot;267&quot;, &quot;268&quot;, &quot;269&quot;,
 	&quot;271&quot;, &quot;272&quot;, &quot;273&quot;, &quot;274&quot;, &quot;275&quot;, &quot;276&quot;, &quot;277&quot;, &quot;278&quot;, 
 	&quot;281&quot;, &quot;282&quot;, 
-	&quot;291&quot;, &quot;292&quot;, &quot;293&quot;, &quot;294&quot;, &quot;295&quot;, &quot;296&quot;, 
-	&quot;@&quot;, &quot;©&quot;,
+	&quot;291&quot;, &quot;292&quot;, &quot;293&quot;, &quot;294&quot;, &quot;295&quot;, &quot;296&quot;
 ]&gt;&gt;
+&lt;&lt;set setup.npcNames to {
+//	&quot;@&quot;: &quot;Narrator&quot;,
+	&quot;1&quot;: &quot;Christian&quot;,
+	&quot;2&quot;: &quot;Evangelist&quot;,
+	&quot;3&quot;: &quot;Obstinate&quot;,
+	&quot;4&quot;: &quot;Pliable&quot;,
+	&quot;5&quot;: &quot;Help&quot;,
+	&quot;6&quot;: &quot;Worldly Wiseman&quot;,
+	&quot;21&quot;: &quot;Goodwill&quot;,
+	&quot;Π&quot;: &quot;Interpreter&quot;,
+	&quot;22&quot;: &quot;Man-at-arms&quot;,
+	&quot;23&quot;: &quot;Richman&quot;,
+	&quot;24&quot;: &quot;Man-who-dreamt&quot;,
+//	&quot;Α&quot;: &quot;Shining Ones&quot;,
+	&quot;31&quot;: &quot;Simple&quot;,
+	&quot;32&quot;: &quot;Sloth&quot;,
+	&quot;33&quot;: &quot;Presumption&quot;,
+	&quot;34&quot;: &quot;Formality&quot;,
+	&quot;35&quot;: &quot;Hypocrisy&quot;,
+	&quot;36&quot;: &quot;Timorous&quot;,
+	&quot;37&quot;: &quot;Mistrust&quot;,
+	&quot;38&quot;: &quot;Watchful&quot;,
+	&quot;39&quot;: &quot;Discretion&quot;,
+	&quot;41&quot;: &quot;Piety&quot;,
+	&quot;42&quot;: &quot;Prudence&quot;,
+	&quot;43&quot;: &quot;Charity&quot;,
+	&quot;44&quot;: &quot;Apollyon&quot;,
+	&quot;45&quot;: &quot;Shrewd&quot;,
+	&quot;46&quot;: &quot;Instinct&quot;,
+	&quot;47&quot;: &quot;Pope&quot;,
+	&quot;48&quot;: &quot;Pagan&quot;,
+	&quot;51&quot;: &quot;Faithful&quot;,
+    &quot;52&quot;: &quot;Wanton&quot;,
+    &quot;53&quot;: &quot;Adam the First&quot;,
+    &quot;54&quot;: &quot;Moses&quot;,
+    &quot;55&quot;: &quot;Discontent&quot;,
+    &quot;56&quot;: &quot;Shame&quot;,
+    &quot;57&quot;: &quot;Talkative&quot;,
+    &quot;61&quot;: &quot;Hate-good&quot;,
+    &quot;62&quot;: &quot;Envy&quot;,
+    &quot;63&quot;: &quot;Superstition&quot;,
+    &quot;64&quot;: &quot;Pickthank&quot;,
+    &quot;65&quot;: &quot;Jury&quot;,
+    &quot;71&quot;: &quot;Hopeful&quot;,
+    &quot;72&quot;: &quot;By-ends&quot;,
+    &quot;73&quot;: &quot;Money-love&quot;,
+    &quot;74&quot;: &quot;Save-all&quot;,
+    &quot;75&quot;: &quot;Hold-the-world&quot;,
+    &quot;76&quot;: &quot;Demas&quot;,
+    &quot;77&quot;: &quot;Vain-Confidence&quot;,
+    &quot;78&quot;: &quot;Despair&quot;,
+    &quot;79&quot;: &quot;Diffidence&quot;,
+    &quot;81&quot;: &quot;Knowledge&quot;,
+    &quot;82&quot;: &quot;Experience&quot;,
+//    &quot;83&quot;: &quot;Watchful&quot;, // Duplicate: Watchful (38)
+    &quot;84&quot;: &quot;Sincere&quot;,
+    &quot;91&quot;: &quot;Ignorance&quot;,
+    &quot;92&quot;: &quot;Turn-away&quot;,
+    &quot;93&quot;: &quot;Little-Faith&quot;,
+    &quot;94&quot;: &quot;Faint-Heart&quot;,
+//    &quot;95&quot;: &quot;Mistrust&quot;, // Duplicate: Mistrust (37)
+    &quot;96&quot;: &quot;Guilt&quot;,
+    &quot;97&quot;: &quot;Flatterer&quot;,
+//    &quot;κ&quot;: &quot;Shining One&quot;,
+    &quot;98&quot;: &quot;Atheist&quot;,
+//	&quot;α&quot;: &quot;Son of man&quot;,
+    &quot;99&quot;: &quot;Temporary&quot;,
+    &quot;101&quot;: &quot;Gardener&quot;,
+//    &quot;λ&quot;: &quot;Shining Ones&quot;,
+//    &quot;Ω&quot;: &quot;Lamb of God&quot;,
+    &quot;102&quot;: &quot;Vain-Hope&quot;,
+    &quot;103&quot;: &quot;Men-on-walls&quot;,
+	&quot;©&quot;: &quot;Sagacity&quot;,    
+	&quot;7&quot;: &quot;Christiana&quot;,
+	&quot;8&quot;: &quot;Matthew&quot;,
+	&quot;9&quot;: &quot;Samuel&quot;,
+	&quot;10&quot;: &quot;Joseph&quot;,
+	&quot;11&quot;: &quot;James&quot;,
+//	&quot;12&quot;: &quot;Timorous&quot;, // Duplicate: Timorous (36)
+	&quot;13&quot;: &quot;Mercy&quot;,
+	&quot;14&quot;: &quot;Bat’s-Eyes&quot;,
+	&quot;15&quot;: &quot;Inconsiderate&quot;,
+	&quot;16&quot;: &quot;Light-Mind&quot;,
+	&quot;17&quot;: &quot;Know-Nothing&quot;,
+	&quot;201&quot;: &quot;Ill-favored ones&quot;,
+	&quot;202&quot;: &quot;Ill-favored ones&quot;,
+	&quot;203&quot;: &quot;Secret&quot;,
+	&quot;211&quot;: &quot;Wicket-gatekeep&quot;,
+	&quot;221&quot;: &quot;Reliever&quot;,
+	&quot;222&quot;: &quot;Innocent&quot;,
+	&quot;223&quot;: &quot;Minstrels&quot;,
+	&quot;231&quot;: &quot;Great-Heart&quot;,
+	&quot;241&quot;: &quot;Grim&quot;,
+	&quot;242&quot;: &quot;Humble-Mind&quot;,
+	&quot;243&quot;: &quot;Brisk&quot;, 
+	&quot;244&quot;: &quot;Skill&quot;, 
+	&quot;251&quot;: &quot;Country birds&quot;,
+	&quot;252&quot;: &quot;Shepherd&quot;,
+	&quot;253&quot;: &quot;Maul&quot;, 
+	&quot;261&quot;: &quot;Honest&quot;, 
+	&quot;262&quot;: &quot;Fearing&quot;, 
+	&quot;263&quot;: &quot;Self-will&quot;,
+	&quot;264&quot;: &quot;Gaius&quot;,
+	&quot;265&quot;: &quot;Taste-that-which-is-good&quot;,
+	&quot;266&quot;: &quot;Slay-good&quot;,
+	&quot;267&quot;: &quot;Feeble-mind&quot;,
+	&quot;268&quot;: &quot;Phebe&quot;,
+	&quot;269&quot;: &quot;Ready-to-halt&quot;,
+	&quot;271&quot;: &quot;Mnason&quot;, 
+	&quot;272&quot;: &quot;Grace&quot;, 
+	&quot;273&quot;: &quot;Contrite&quot;, 
+	&quot;274&quot;: &quot;Holy-man&quot;,
+	&quot;275&quot;: &quot;Love-saints&quot;, 
+	&quot;276&quot;: &quot;Dare-not-lie&quot;,
+	&quot;277&quot;: &quot;Penitent&quot;,
+	&quot;278&quot;: &quot;Martha&quot;,
+	&quot;281&quot;: &quot;Despondency&quot;,
+	&quot;282&quot;: &quot;Much-afraid&quot;, 
+	&quot;291&quot;: &quot;Valiant-for-truth&quot;,
+	&quot;292&quot;: &quot;Tell-true&quot;,
+	&quot;293&quot;: &quot;Heedless&quot;,
+	&quot;294&quot;: &quot;Too-bold&quot;,
+	&quot;295&quot;: &quot;Standfast&quot;,
+	&quot;296&quot;: &quot;Bubble&quot;
+}&gt;&gt;
 &lt;&lt;set setup.npcNameMax to 80&gt;&gt;
 &lt;&lt;set $metNPCs to [&quot;@&quot;]&gt;&gt;
 &lt;&lt;set $npcNames to {}&gt;&gt;
+&lt;&lt;set $npcsInPassage to []&gt;&gt;
 &lt;&lt;set $alphaNPCs to [&quot;21&quot;, &quot;211&quot;]&gt;&gt;
 &lt;&lt;set $isAlphaRevealed to false&gt;&gt;
 
@@ -1441,131 +1629,7 @@ By &lt;&lt;include StoryAuthor&gt;&gt;
 &lt;&lt;set $testing to false&gt;&gt;
 &lt;&lt;if $testing&gt;&gt;
 	&lt;&lt;include &quot;Test variables&quot;&gt;&gt;
-&lt;&lt;/if&gt;&gt;</tw-passagedata><tw-passagedata pid="8" name="Test variables" tags="" position="675,150" size="100,100">&lt;&lt;set $npcNames to {
-	&quot;1&quot;: &quot;Christian&quot;,
-	&quot;2&quot;: &quot;Evangelist&quot;,
-	&quot;3&quot;: &quot;Ostinate&quot;,
-	&quot;4&quot;: &quot;Pliable&quot;,
-	&quot;5&quot;: &quot;Help&quot;,
-	&quot;6&quot;: &quot;Mr. Worldly Wiseman&quot;,
-	&quot;21&quot;: &quot;Goodwill&quot;,
-	&quot;Π&quot;: &quot;Interpreter&quot;,
-	&quot;22&quot;: &quot;Man-at-arms&quot;,
-	&quot;23&quot;: &quot;Richman&quot;,
-	&quot;24&quot;: &quot;Man-who-dreamt&quot;,
-	&quot;Α&quot;: &quot;Shining Ones&quot;,
-	&quot;31&quot;: &quot;Simple&quot;,
-	&quot;32&quot;: &quot;Sloth&quot;,
-	&quot;33&quot;: &quot;Presumption&quot;,
-	&quot;34&quot;: &quot;Formalist&quot;,
-	&quot;35&quot;: &quot;Hypocrisy&quot;,
-	&quot;36&quot;: &quot;Timorous&quot;,
-	&quot;37&quot;: &quot;Mistrust&quot;,
-	&quot;38&quot;: &quot;Watchful&quot;,
-	&quot;39&quot;: &quot;Discretion&quot;,
-	&quot;41&quot;: &quot;Piety&quot;,
-	&quot;42&quot;: &quot;Prudence&quot;,
-	&quot;43&quot;: &quot;Charity&quot;,
-	&quot;44&quot;: &quot;Apollyon&quot;,
-	&quot;45&quot;: &quot;Shrewd&quot;,
-	&quot;46&quot;: &quot;Instinct&quot;,
-	&quot;47&quot;: &quot;Pope&quot;,
-	&quot;48&quot;: &quot;Pagan&quot;,
-	&quot;51&quot;: &quot;Faithful&quot;,
-    &quot;52&quot;: &quot;Wanton&quot;,
-    &quot;53&quot;: &quot;Adam the 1st&quot;,
-    &quot;54&quot;: &quot;Moses&quot;,
-    &quot;55&quot;: &quot;Discontent&quot;,
-    &quot;56&quot;: &quot;Shame&quot;,
-    &quot;57&quot;: &quot;Talkative&quot;,
-    &quot;61&quot;: &quot;Lord Hate-good&quot;,
-    &quot;62&quot;: &quot;Envy&quot;,
-    &quot;63&quot;: &quot;Superstition&quot;,
-    &quot;64&quot;: &quot;Pickthank&quot;,
-    &quot;65&quot;: &quot;Jury&quot;,
-    &quot;71&quot;: &quot;Hopeful&quot;,
-    &quot;72&quot;: &quot;By-ends&quot;,
-    &quot;73&quot;: &quot;Mr. Money-Love&quot;,
-    &quot;74&quot;: &quot;Mr. Save-All&quot;,
-    &quot;75&quot;: &quot;Mr. Hold-the-World&quot;,
-    &quot;76&quot;: &quot;Demas&quot;,
-    &quot;77&quot;: &quot;Vain-Confidence&quot;,
-    &quot;78&quot;: &quot;Giant Despair&quot;,
-    &quot;79&quot;: &quot;Diffidence&quot;,
-    &quot;81&quot;: &quot;Knowledge&quot;,
-    &quot;82&quot;: &quot;Experience&quot;,
-    &quot;83&quot;: &quot;Watchful&quot;,
-    &quot;84&quot;: &quot;Sincere&quot;,
-    &quot;91&quot;: &quot;Ignorance&quot;,
-    &quot;92&quot;: &quot;Turn-away&quot;,
-    &quot;93&quot;: &quot;Little-Faith&quot;,
-    &quot;94&quot;: &quot;Faint-Heart&quot;,
-    &quot;95&quot;: &quot;Mistrust&quot;,
-    &quot;96&quot;: &quot;Guilt&quot;,
-    &quot;97&quot;: &quot;Flatterer&quot;,
-    &quot;κ&quot;: &quot;Shining One&quot;,
-    &quot;98&quot;: &quot;Atheist&quot;,
-	&quot;α&quot;: &quot;Son of man&quot;,
-    &quot;99&quot;: &quot;Temporary&quot;,
-    &quot;101&quot;: &quot;Gardener&quot;,
-    &quot;λ&quot;: &quot;Shining Ones&quot;,
-    &quot;Ω&quot;: &quot;Lamb of God&quot;,
-    &quot;102&quot;: &quot;Vain-Hope&quot;,
-    &quot;103&quot;: &quot;Men-on-walls&quot;,
-//	&quot;@&quot;: &quot;Narrator&quot;,
-//	&quot;©&quot;: &quot;Sagacity&quot;,
-	&quot;7&quot;: &quot;Christina&quot;,
-	&quot;8&quot;: &quot;Matthew&quot;,
-	&quot;9&quot;: &quot;Samuel&quot;,
-	&quot;10&quot;: &quot;Joseph&quot;,
-	&quot;11&quot;: &quot;James&quot;,
-	&quot;12&quot;: &quot;Timorous&quot;,
-	&quot;13&quot;: &quot;Mercy&quot;,
-	&quot;14&quot;: &quot;Mrs. Bat’s-Eyes&quot;,
-	&quot;15&quot;: &quot;Mrs. Inconsiderate&quot;,
-	&quot;16&quot;: &quot;Mrs. Light-Mind&quot;,
-	&quot;17&quot;: &quot;Mrs. Know-Nothing&quot;,
-	&quot;201&quot;: &quot;Ill-favored ones&quot;,
-	&quot;202&quot;: &quot;Ill-favored ones&quot;,
-	&quot;203&quot;: &quot;Secret&quot;,
-	&quot;211&quot;: &quot;Keep&quot;,
-	&quot;221&quot;: &quot;Reliever&quot;,
-	&quot;222&quot;: &quot;Innocent&quot;,
-	&quot;223&quot;: &quot;Minstrels&quot;,
-	&quot;231&quot;: &quot;Great-Heart&quot;,
-	&quot;241&quot;: &quot;Grim&quot;,
-	&quot;242&quot;: &quot;Humble-Mind&quot;,
-	&quot;243&quot;: &quot;Mr. Brisk&quot;, 
-	&quot;244&quot;: &quot;Skill&quot;, 
-	&quot;251&quot;: &quot;Country birds&quot;,
-	&quot;252&quot;: &quot;Shepherd&quot;,
-	&quot;253&quot;: &quot;Maul&quot;, 
-	&quot;261&quot;: &quot;Old Honest&quot;, 
-	&quot;262&quot;: &quot;Fearing&quot;, 
-	&quot;263&quot;: &quot;Mr. Self-will&quot;,
-	&quot;264&quot;: &quot;Gaius&quot;,
-	&quot;265&quot;: &quot;Taste-that-which-is-good&quot;,
-	&quot;266&quot;: &quot;Slay-Good&quot;,
-	&quot;267&quot;: &quot;Feeble-mind&quot;,
-	&quot;268&quot;: &quot;Phebe&quot;,
-	&quot;269&quot;: &quot;Ready-to-halt&quot;,
-	&quot;271&quot;: &quot;Mnason&quot;, 
-	&quot;272&quot;: &quot;Grace&quot;, 
-	&quot;273&quot;: &quot;Contrite&quot;, 
-	&quot;274&quot;: &quot;Holy-Man&quot;,
-	&quot;275&quot;: &quot;Love-Saints&quot;, 
-	&quot;276&quot;: &quot;Dare-Not-Lie&quot;,
-	&quot;277&quot;: &quot;Penitent&quot;,
-	&quot;278&quot;: &quot;Martha&quot;,
-	&quot;281&quot;: &quot;Despondency&quot;,
-	&quot;282&quot;: &quot;Much-afraid&quot;, 
-	&quot;291&quot;: &quot;Valiant-for-truth&quot;,
-	&quot;292&quot;: &quot;Tell-true&quot;,
-	&quot;293&quot;: &quot;Heedless&quot;,
-	&quot;294&quot;: &quot;Too-bold&quot;,
-	&quot;295&quot;: &quot;Standfast&quot;,
-	&quot;296&quot;: &quot;Madam Bubble&quot;, 
-}&gt;&gt;
+&lt;&lt;/if&gt;&gt;</tw-passagedata><tw-passagedata pid="8" name="Test variables" tags="" position="675,150" size="100,100">&lt;&lt;set $npcNames to clone(setup.npcNames)&gt;&gt;
 &lt;&lt;run memorize(&quot;npcNames&quot;, $npcNames)&gt;&gt;</tw-passagedata><tw-passagedata pid="9" name="StorySubtitle" tags="built-in" position="300,25" size="100,100">from this world to that which is to come: delivered under the similitude of a dream</tw-passagedata><tw-passagedata pid="10" name="StoryAuthor" tags="built-in" position="425,25" size="100,100">[[John Bunyan|00-credits]]</tw-passagedata><tw-passagedata pid="11" name="StoryTitle" tags="built-in" position="175,25" size="100,100">Pilgrim&#39;s Progreſs</tw-passagedata><tw-passagedata pid="12" name="PassageHeader" tags="built-in" position="925,25" size="100,100">&lt;&lt;nobr&gt;&gt;
 &lt;&lt;if tags().includes(&quot;moment&quot;)&gt;&gt;
 	&lt;&lt;include &quot;ui-clues&quot;&gt;&gt;
@@ -1590,11 +1654,15 @@ By &lt;&lt;include StoryAuthor&gt;&gt;
 	&lt;&lt;set _passage to Story.get(passage())&gt;&gt;
 	&lt;&lt;set $previous_moment to _passage.name&gt;&gt;
 	&lt;&lt;set _text to _passage.processText()&gt;&gt;
+    &lt;&lt;set _npcs to []&gt;&gt;
+
+	// Update names who spoke
 	&lt;&lt;for _person range setup.npcs&gt;&gt;
 		&lt;&lt;set _say to &quot;[&quot; + _person + &quot;]&quot;&gt;&gt;
 		// Update list of npcs met
 		&lt;&lt;if _text.includes(_say)&gt;&gt;
-			&lt;&lt;if not $metNPCs.includes(_person)&gt;&gt;
+        	&lt;&lt;run _npcs.pushUnique(_person)&gt;&gt;
+			&lt;&lt;if not $metNPCs.includes(_person)&gt;&gt;            
 				&lt;&lt;run $metNPCs.push(_person)&gt;&gt;
 				&lt;&lt;run memorize(&quot;metNPCs&quot;, $metNPCs)&gt;&gt;
 			&lt;&lt;/if&gt;&gt;
@@ -1606,15 +1674,13 @@ By &lt;&lt;include StoryAuthor&gt;&gt;
 			$alphaNPCs.includes(_person) and
 			$npcNames.hasOwnProperty(&quot;α&quot;)&gt;&gt;
 			&lt;&lt;run _color.push(&quot;celestial&quot;)&gt;&gt;
-			&lt;&lt;set _text to _text.replaceAll(_say, &quot;&lt;span class=&#39;&quot;+ _color.join(&quot; &quot;) +&quot;&#39;&gt;[&quot; + 
-				&quot;α&quot; + &quot; &lt;span&gt;&quot; + $npcNames[&quot;α&quot;] + &quot;&lt;/span&gt;]&lt;/span&gt;&quot;)&gt;&gt;	
+			&lt;&lt;set _text to _text.replaceAll(_say, &quot;&lt;span class=&#39;&quot;+ _color.join(&quot; &quot;) +&quot;&#39;&gt;[&lt;span&gt;&quot; + $npcNames[&quot;α&quot;] + &quot;&lt;/span&gt;]&lt;/span&gt;&quot;)&gt;&gt;	
 		&lt;&lt;elseif $npcNames.hasOwnProperty(_person)&gt;&gt;
 			&lt;&lt;set _color to [&quot;named&quot;]&gt;&gt;
 			&lt;&lt;if setup.greekChars.test(_person)&gt;&gt;
 				&lt;&lt;run _color.push(&quot;celestial&quot;)&gt;&gt;
 			&lt;&lt;/if&gt;&gt;
-			&lt;&lt;set _text to _text.replaceAll(_say, &quot;&lt;span class=&#39;&quot;+ _color.join(&quot; &quot;) +&quot;&#39;&gt;[&quot; +  
-				_person + &quot; &lt;span&gt;&quot; + $npcNames[_person] + &quot;&lt;/span&gt;]&lt;/span&gt;&quot;)&gt;&gt;
+			&lt;&lt;set _text to _text.replaceAll(_say, &quot;&lt;span class=&#39;&quot;+ _color.join(&quot; &quot;) +&quot;&#39;&gt;[&lt;span&gt;&quot; + $npcNames[_person] + &quot;&lt;/span&gt;]&lt;/span&gt;&quot;)&gt;&gt;
 		&lt;&lt;else&gt;&gt;
 			&lt;&lt;set _text to _text.replaceAll(_say, &quot;[&lt;&lt;link \&quot;&quot;+ _person +&quot;\&quot; \&quot;00-names\&quot;&gt;&gt;&lt;&lt;set \$rename_npc to \&quot;&quot;+ _person +&quot;\&quot;&gt;&gt;&lt;&lt;/link&gt;&gt;]&quot;)&gt;&gt;
 		&lt;&lt;/if&gt;&gt;
@@ -1638,6 +1704,12 @@ By &lt;&lt;include StoryAuthor&gt;&gt;
   		&lt;&lt;set $hidden_text to 0&gt;&gt;
 		&lt;&lt;redo &quot;clues&quot;&gt;&gt;
 	&lt;&lt;/if&gt;&gt;
+
+	// Update NPCs tracking
+    &lt;&lt;set $npcInPassage to clone(_npcs)&gt;&gt;
+    &lt;&lt;if _npcs.length gt 0&gt;&gt;
+    	&lt;&lt;set $rename_npc to _npcs.last()&gt;&gt;
+    &lt;&lt;/if&gt;&gt;
 &lt;&lt;/if&gt;&gt;</tw-passagedata><tw-passagedata pid="14" name="PassageFooter" tags="built-in" position="1050,25" size="100,100"></tw-passagedata><tw-passagedata pid="15" name="PasageReady" tags="built-in" position="1175,25" size="100,100"></tw-passagedata><tw-passagedata pid="16" name="StoryMenu" tags="built-in" position="800,25" size="100,100">[[Names|00-names]] 
 [[Book|00-book]]
 [[Journal|00-journal]]
@@ -1789,13 +1861,13 @@ By &lt;&lt;include StoryAuthor&gt;&gt;
 
 [1] Sir, which is my way to this honest man’s house? 
 
-[6] Do you see yonder [[high hill|01-SI-1-2]]?
+[6] Do you see yonder high hill?
 
 [1] Yes, very well. 
 
 [6] By that hill you must go, and the first house you come at is his.
 
-[@]  So Christian turned out of his way to go to Mr. Legality’s house for help: but, behold,… </tw-passagedata><tw-passagedata pid="22" name="01-SI-1-2" tags="moment mountain_#1" position="675,575" size="100,100">[@] When he was got now hard by the hill, it seemed so high, and also that side of it that was next the way-side did hang so much over, that Christian was afraid to venture further, lest the hill should fall on his head; wherefore there he stood still, and wotted not what to do.
+[@]  So Christian turned out of his way to go to [[Mr. Legality’s house|01-SI-1-2]] for help: but, behold,... </tw-passagedata><tw-passagedata pid="22" name="01-SI-1-2" tags="moment mountain_#1" position="675,575" size="100,100">[@] ...when he was got now hard by the hill, it seemed so high, and also that side of it that was next the way-side did hang so much over, that Christian was afraid to venture further, lest the hill should fall on his head; wherefore there he stood still, and wotted not what to do.
 
 [@] Also his burden now seemed heavier to him than while he was in his way. There came also __flashes of fire__ (Exodus 19:16), out of the hill, that made Christian afraid that he should be burnt: here therefore he did sweat and quake for __fear.__ (Hebrews 12:21)
 
@@ -2016,13 +2088,13 @@ He knocked, therefore, more than once or twice, saying,
 
 [1]  Here is a poor burdened sinner. I come from the city of Destruction, but am going to Mount Zion, that I may be delivered from the wrath to come; I would therefore, sir, since I am informed that by this gate is the way thither, know if you are willing to let me in. 
 
-[7]  I am willing with all my heart,…
+[21]  I am willing with all my heart,…
 
 [@] …and with that he opened the gate. So when Christian was stepping in, the other gave him a pull. Then said Christian, 
 
 [1] What means that?
 
-[7] A little distance from this gate there is erected a strong castle, of which Beelzebub is the captain: from thence both he and they that are with him, shoot arrows at those that come up to this gate, if haply they may die before they can enter in.
+[21] A little distance from this gate there is erected a strong castle, of which Beelzebub is the captain: from thence both he and they that are with him, shoot arrows at those that come up to this gate, if haply they may die before they can enter in.
 
 [1] I rejoice and tremble.
 
@@ -2030,49 +2102,49 @@ He knocked, therefore, more than once or twice, saying,
 
 [1] Evangelist bid me come hither and knock, as I did: and he said, that you, sir, would tell me what I must do. 
 
-[7] An open door is set before thee, and no man can shut it. 
+[21] An open door is set before thee, and no man can shut it. 
 
 [1] Now I begin to reap the benefits of my hazards. 
 
-[7] But how is it that you came alone?
+[21] But how is it that you came alone?
 
 [1] Because none of my neighbors saw their danger as I saw mine.
 
-[7] Did any of them know of your coming?
+[21] Did any of them know of your coming?
 
 [1] Yes, my wife and children saw me at the first, and called after me to turn again: also, some of my neighbors stood crying and calling after me to return; but I put my fingers in my ears, and so came on my way.
 
-[7] But did none of them follow you, to persuade you to go back? 
+[21] But did none of them follow you, to persuade you to go back? 
 
 [1] Yes, both Obstinate and Pliable; but when they saw that they could not prevail, Obstinate went railing back; but Pliable came with me a little way. 
 
-[7] But why did he not come through?
+[21] But why did he not come through?
 
 [1]  We indeed came both together until we came to the Slough of Despond, into the which we also suddenly fell. And then was my neighbor Pliable discouraged, and would not venture farther. Wherefore, getting out again on the side next to his own house, he told me I should possess the brave country alone for him: so he went his way, and I came mine; he after Obstinate, and I to this gate. 
 
-[7] Alas, poor man; is the celestial glory of so little esteem with him, that he counteth it not worth running the hazard of a few difficulties to obtain it?
+[21] Alas, poor man; is the celestial glory of so little esteem with him, that he counteth it not worth running the hazard of a few difficulties to obtain it?
 
 [1] Truly, I have said the truth of Pliable; and if I should also say all the truth of myself, it will appear there is no betterment betwixt him and myself. It is true, he went back to his own house, but I also turned aside to go in the way of death, being persuaded thereto by the carnal arguments of one Mr. Worldly Wiseman. 
 
-[7] Oh, did he light upon you? What, he would have had you seek for ease at the hands of Mr. Legality! They are both of them a very cheat. But did you take his counsel?
+[21] Oh, did he light upon you? What, he would have had you seek for ease at the hands of Mr. Legality! They are both of them a very cheat. But did you take his counsel?
 
 [1] Yes, as far as I durst. I went to find out Mr. Legality, until I thought that the mountain that stands by his house would have fallen upon my head; wherefore there I was forced to stop. 
 
-[7] That mountain has been the death of many, and will be the death of many more: it is well you escaped being by it dashed in pieces.
+[21] That mountain has been the death of many, and will be the death of many more: it is well you escaped being by it dashed in pieces.
 
 [1]  Why truly I do not know what had become of me there, had not Evangelist happily met me again as I was musing in the midst of my dumps; but it was God’s mercy that he came to me again, for else I had never come hither. But now I am come, such a one as I am, more fit indeed for death by that mountain, than thus to stand talking with my Lord. But O, what a favor is this to me, that yet I am admitted entrance here!
 
-[7] We make no objections against any, notwithstanding all that they have done before they come hither; they __in no wise are cast out. __ (John 6:37) 
+[21] We make no objections against any, notwithstanding all that they have done before they come hither; they __in no wise are cast out. __ (John 6:37) 
 
-[7] And therefore good Christian, come a little way with me, and I will teach thee about the way thou must go. Look before thee; dost thou see this narrow way? That is the way thou must go. It was cast up by the patriarchs, prophets, Christ, and his apostles, and it is as strait as a rule can make it; this is the way thou must go. 
+[21] And therefore good Christian, come a little way with me, and I will teach thee about the way thou must go. Look before thee; dost thou see this narrow way? That is the way thou must go. It was cast up by the patriarchs, prophets, Christ, and his apostles, and it is as strait as a rule can make it; this is the way thou must go. 
 
 [1] But, are there no turnings nor windings, by which a stranger may lose his way?
 
-[7] Yes, there are many ways butt down upon this, and they are crooked and wide: but thus thou mayest distinguish the right from the wrong, the right only being __strait and narrow.__ (Matthew 7:14)
+[21] Yes, there are many ways butt down upon this, and they are crooked and wide: but thus thou mayest distinguish the right from the wrong, the right only being __strait and narrow.__ (Matthew 7:14)
 
 [@] Then I saw in my dream, that Christian asked him further, if he could not help him off with his burden that was upon his back. For as yet he had not got rid thereof; nor could he by any means get it off without help. He told him,
 
-[7] As to thy burden, be content to bear it until thou comest to the place of deliverance; for there it will fall from thy back of itself.
+[21] As to thy burden, be content to bear it until thou comest to the place of deliverance; for there it will fall from thy back of itself.
 
 [@] Then Christian began to gird up his loins, and to address himself to his journey. So the other told him, that by that he was gone some distance from the gate, he would come to the [[house of the Interpreter|02-IN-1]], at whose door he should knock, and he would show him excellent things. Then Christian took his leave of his friend, and he again bid him God speed. </tw-passagedata><tw-passagedata pid="90" name="Matthew 7:7 KJV" tags="bible promise looking-glass" position="1050,1000" size="100,100">(Jesus speaking) Ask, and it shall be given you; seek, and ye shall find; knock, and it shall be opened unto you:</tw-passagedata><tw-passagedata pid="91" name="02-IN-1" tags="moment manor" position="550,1000" size="100,100">[@] Then he went on till he came at the house of the Interpreter, where he knocked over and over. At last one came to the door, and asked who was there
 
@@ -2207,7 +2279,7 @@ Then said Christian,
 
 [@] At last, when every man started back for fear of the armed men, Christian saw a man of a very stout countenance come up to the man that sat there to write, saying, 
 
-[9] Set down my name, sir;
+[22] Set down my name, sir;
 
 [@] …the which when he had done, he saw the man draw his sword, and put a helmet on his head, and rush towards the door upon the armed men, who laid upon him with deadly force; but the man, not at all discouraged, fell to cutting and hacking most fiercely. So after he had received and given many wounds to those that attempted to keep him out; he cut his way through them all, and pressed forward into the palace; at which there was a pleasant voice heard from those that were within, even of those that walked upon the top of the palace, saying, 
 &gt; Come in, come in,
@@ -2233,19 +2305,19 @@ So he went in, and was clothed with such garments as they. Then Christian smiled
 
 [1] What art thou?
 
-[10] I am what I was not once.
+[23] I am what I was not once.
 
 [1] What wast thou once?
 
-[10] I was once a fair and flourishing professor, both in mine own eyes, and also in the eyes of others: I once was, as I thought, fair for the celestial city, and had then even joy at the __thoughts__ (Luke 8:13) that I should get thither.
+[23] I was once a fair and flourishing professor, both in mine own eyes, and also in the eyes of others: I once was, as I thought, fair for the celestial city, and had then even joy at the __thoughts__ (Luke 8:13) that I should get thither.
 
 [1] Well, but what art thou now?
 
-[10] I am now a man of despair, and am shut up in it, as in this iron cage. I cannot get out; Oh now I cannot!
+[23] I am now a man of despair, and am shut up in it, as in this iron cage. I cannot get out; Oh now I cannot!
 
 [1] But how camest thou into this condition?
 
-[10] I left off to watch and be sober: I laid the reins upon the neck of my lusts; I sinned against the light of the word, and the goodness of God; I have grieved the Spirit, and he is gone; I tempted the devil, and he is come to me; I have provoked God to anger, and he has left me: I have so hardened my heart, that I cannot repent.
+[23] I left off to watch and be sober: I laid the reins upon the neck of my lusts; I sinned against the light of the word, and the goodness of God; I have grieved the Spirit, and he is gone; I tempted the devil, and he is come to me; I have provoked God to anger, and he has left me: I have so hardened my heart, that I cannot repent.
 
 [1]  But is there no hope for such a man as this?
 
@@ -2253,19 +2325,19 @@ So he went in, and was clothed with such garments as they. Then Christian smiled
 
 [1] Is there no hope, but you must be kept in the iron cage of despair?
 
-[10] No, none at all. 
+[23] No, none at all. 
 
 [1] Why, the Son of the Blessed is very pitiful.
 
-[10] I have __crucified him__ (Hebrews 6:6)to myself afresh; I have __despised his person__ (Luke 19:14); I have despised his righteousness; I have counted his blood an unholy thing; I have done despite to the __spirit of grace__ (Hebrews 10:29); therefore I have shut myself out of all the promises and there now remains to me nothing but threatenings, dreadful threatenings, faithful threatenings of certain judgment and fiery indignation, which shall devour me as an adversary. 
+[23] I have __crucified him__ (Hebrews 6:6)to myself afresh; I have __despised his person__ (Luke 19:14); I have despised his righteousness; I have counted his blood an unholy thing; I have done despite to the __spirit of grace__ (Hebrews 10:29); therefore I have shut myself out of all the promises and there now remains to me nothing but threatenings, dreadful threatenings, faithful threatenings of certain judgment and fiery indignation, which shall devour me as an adversary. 
 
 [1] For what did you bring yourself into this condition?
 
-[10] For the lusts, pleasures, and profits of this world; in the enjoyment of which I did then promise myself much delight: but now every one of those things also bite me, and gnaw me like a burning worm.
+[23] For the lusts, pleasures, and profits of this world; in the enjoyment of which I did then promise myself much delight: but now every one of those things also bite me, and gnaw me like a burning worm.
 
 [1] But canst thou not now repent and turn?
 
-[10] God hath denied me repentance. His word gives me no encouragement to believe; yea, himself hath shut me up in this iron cage: nor can all the men in the world let me out. Oh eternity! eternity! how shall I grapple with the misery that I must meet with in eternity?
+[23] God hath denied me repentance. His word gives me no encouragement to believe; yea, himself hath shut me up in this iron cage: nor can all the men in the world let me out. Oh eternity! eternity! how shall I grapple with the misery that I must meet with in eternity?
 
 [Π] Let this man’s misery be remembered by thee, and be an everlasting caution to thee.
 
@@ -2317,13 +2389,11 @@ And with that I saw many catched up and __carried away__ (1 Thessalonians 4:16-1
 [@] So Christian went on his way, saying, 
 
 [1] 
-&gt; &lt;&lt;journal &quot;O good Interpreter&quot;&gt;&gt;
-
-&lt;&lt;run $seenInterpreterRiddles.push(passage())&gt;&gt;</tw-passagedata><tw-passagedata pid="119" name="1 Corinthians 15:1 KJV" tags="bible" position="2075,1200" size="100,100">Moreover, brethren, I declare unto you the gospel which I preached unto you, which also ye have received, and wherein ye stand;</tw-passagedata><tw-passagedata pid="120" name="1 Thessalonians 4:16 KJV" tags="bible" position="1950,1100" size="100,100">For the Lord himself shall descend from heaven with a shout, with the voice of the archangel, and with the trump of God: and the dead in Christ shall rise first:</tw-passagedata><tw-passagedata pid="121" name="Jude 1:15 KJV" tags="bible" position="1050,1200" size="100,100">To execute judgment upon all, and to convince all that are ungodly among them of all their ungodly deeds which they have ungodly committed, and of all their hard speeches which ungodly sinners have spoken against him.</tw-passagedata><tw-passagedata pid="122" name="John 5:28-29 KJV" tags="bible promise looking-glass" position="1150,1200" size="100,100">(Jesus speaking) Marvel not at this: for the hour is coming, in the which all that are in the graves shall hear his voice, And shall come forth; they that have done good, unto the resurrection of life; and they that have done evil, unto the resurrection of damnation.</tw-passagedata><tw-passagedata pid="123" name="2 Thessalonians 1:8-10 KJV" tags="bible" position="1250,1200" size="100,100">In flaming fire taking vengeance on them that know not God, and that obey not the gospel of our Lord Jesus Christ: Who shall be punished with everlasting destruction from the presence of the Lord, and from the glory of his power; When he shall come to be glorified in his saints, and to be admired in all them that believe (because our testimony among you was believed) in that day.</tw-passagedata><tw-passagedata pid="124" name="Revelation 20:11-14 KJV" tags="bible looking-glass" position="1350,1200" size="100,100">And I saw a great white throne, and him that sat on it, from whose face the earth and the heaven fled away; and there was found no place for them. And I saw the dead, small and great, stand before God; and the books were opened: and another book was opened, which is the book of life: and the dead were judged out of those things which were written in the books, according to their works. And the sea gave up the dead which were in it; and death and hell delivered up the dead which were in them: and they were judged every man according to their works. And death and hell were cast into the lake of fire. This is the second death.</tw-passagedata><tw-passagedata pid="125" name="Isaiah 26:21 KJV" tags="bible promise" position="1450,1200" size="100,100">For, behold, the Lord cometh out of his place to punish the inhabitants of the earth for their iniquity: the earth also shall disclose her blood, and shall no more cover her slain. </tw-passagedata><tw-passagedata pid="126" name="Micah 7:16-17 KJV" tags="bible" position="1550,1200" size="100,100">The nations shall see and be confounded at all their might: they shall lay their hand upon their mouth, their ears shall be deaf. They shall lick the dust like a serpent, they shall move out of their holes like worms of the earth: they shall be afraid of the Lord our God, and shall fear because of thee.</tw-passagedata><tw-passagedata pid="127" name="Psalm 5:4 KJV" tags="bible" position="1650,1200" size="100,100">For thou art not a God that hath pleasure in wickedness: neither shall evil dwell with thee.</tw-passagedata><tw-passagedata pid="128" name="Psalm 50:1-3 KJV" tags="bible promise" position="1750,1200" size="100,100">The mighty God, even the Lord, hath spoken, and called the earth from the rising of the sun unto the going down thereof. Out of Zion, the perfection of beauty, God hath shined. Our God shall come, and shall not keep silence: a fire shall devour before him, and it shall be very tempestuous round about him. </tw-passagedata><tw-passagedata pid="129" name="Malachi 3:2-3 KJV" tags="bible" position="1850,1200" size="100,100">But who may abide the day of his coming? and who shall stand when he appeareth? for he is like a refiner’s fire, and like fullers’ sope: And he shall sit as a refiner and purifier of silver: and he shall purify the sons of Levi, and purge them as gold and silver, that they may offer unto the Lord an offering in righteousness.</tw-passagedata><tw-passagedata pid="130" name="Daniel 7:9-10 KJV" tags="bible looking-glass" position="1950,1200" size="100,100">I beheld till the thrones were cast down, and the Ancient of days did sit, whose garment was white as snow, and the hair of his head like the pure wool: his throne was like the fiery flame, and his wheels as burning fire. A fiery stream issued and came forth from before him: thousand thousands ministered unto him, and ten thousand times ten thousand stood before him: the judgment was set, and the books were opened.</tw-passagedata><tw-passagedata pid="131" name="Matthew 24:30 KJV" tags="bible promise looking-glass" position="1050,1300" size="100,100">And then shall appear the sign of the Son of man in heaven: and then shall all the tribes of the earth mourn, and they shall see the Son of man coming in the clouds of heaven with power and great glory.</tw-passagedata><tw-passagedata pid="132" name="Matthew 3:12 KJV" tags="bible promise" position="1150,1300" size="100,100">Whose fan is in his hand, and he will throughly purge his floor, and gather his wheat into the garner; but he will burn up the chaff with unquenchable fire.</tw-passagedata><tw-passagedata pid="133" name="Malachi 4:1 KJV" tags="bible promise" position="1350,1300" size="100,100">For, behold, the day cometh, that shall burn as an oven; and all the proud, yea, and all that do wickedly, shall be stubble: and the day that cometh shall burn them up, saith the Lord of hosts, that it shall leave them neither root nor branch.</tw-passagedata><tw-passagedata pid="134" name="Matthew 18:30 KJV" tags="bible promise" position="1250,1300" size="100,100">And he would not: but went and cast him into prison, till he should pay the debt.</tw-passagedata><tw-passagedata pid="135" name="Luke 3:17 KJV" tags="bible" position="1450,1300" size="100,100">Whose fan is in his hand, and he will throughly purge his floor, and will gather the wheat into his garner; but the chaff he will burn with fire unquenchable.</tw-passagedata><tw-passagedata pid="136" name="Romans 2:14-15 KJV" tags="bible" position="1550,1300" size="100,100">For when the Gentiles, which have not the law, do by nature the things contained in the law, these, having not the law, are a law unto themselves: Which shew the work of the law written in their hearts, their conscience also bearing witness, and their thoughts the mean while accusing or else excusing one another;</tw-passagedata><tw-passagedata pid="137" name="03-SA-1" tags="moment tree" position="425,1525" size="100,100">[@] Now I saw in my dream, that the highway up which Christian was to go, was fenced on either side with a wall, and that wall was called __Salvation__ (Isaiah 26:1).  
+&gt; &lt;&lt;journal &quot;O good Interpreter&quot;&gt;&gt;&lt;&lt;run $seenInterpreterRiddles.push(passage())&gt;&gt;</tw-passagedata><tw-passagedata pid="119" name="1 Corinthians 15:1 KJV" tags="bible" position="2075,1200" size="100,100">Moreover, brethren, I declare unto you the gospel which I preached unto you, which also ye have received, and wherein ye stand;</tw-passagedata><tw-passagedata pid="120" name="1 Thessalonians 4:16 KJV" tags="bible" position="1950,1100" size="100,100">For the Lord himself shall descend from heaven with a shout, with the voice of the archangel, and with the trump of God: and the dead in Christ shall rise first:</tw-passagedata><tw-passagedata pid="121" name="Jude 1:15 KJV" tags="bible" position="1050,1200" size="100,100">To execute judgment upon all, and to convince all that are ungodly among them of all their ungodly deeds which they have ungodly committed, and of all their hard speeches which ungodly sinners have spoken against him.</tw-passagedata><tw-passagedata pid="122" name="John 5:28-29 KJV" tags="bible promise looking-glass" position="1150,1200" size="100,100">(Jesus speaking) Marvel not at this: for the hour is coming, in the which all that are in the graves shall hear his voice, And shall come forth; they that have done good, unto the resurrection of life; and they that have done evil, unto the resurrection of damnation.</tw-passagedata><tw-passagedata pid="123" name="2 Thessalonians 1:8-10 KJV" tags="bible" position="1250,1200" size="100,100">In flaming fire taking vengeance on them that know not God, and that obey not the gospel of our Lord Jesus Christ: Who shall be punished with everlasting destruction from the presence of the Lord, and from the glory of his power; When he shall come to be glorified in his saints, and to be admired in all them that believe (because our testimony among you was believed) in that day.</tw-passagedata><tw-passagedata pid="124" name="Revelation 20:11-14 KJV" tags="bible looking-glass" position="1350,1200" size="100,100">And I saw a great white throne, and him that sat on it, from whose face the earth and the heaven fled away; and there was found no place for them. And I saw the dead, small and great, stand before God; and the books were opened: and another book was opened, which is the book of life: and the dead were judged out of those things which were written in the books, according to their works. And the sea gave up the dead which were in it; and death and hell delivered up the dead which were in them: and they were judged every man according to their works. And death and hell were cast into the lake of fire. This is the second death.</tw-passagedata><tw-passagedata pid="125" name="Isaiah 26:21 KJV" tags="bible promise" position="1450,1200" size="100,100">For, behold, the Lord cometh out of his place to punish the inhabitants of the earth for their iniquity: the earth also shall disclose her blood, and shall no more cover her slain. </tw-passagedata><tw-passagedata pid="126" name="Micah 7:16-17 KJV" tags="bible" position="1550,1200" size="100,100">The nations shall see and be confounded at all their might: they shall lay their hand upon their mouth, their ears shall be deaf. They shall lick the dust like a serpent, they shall move out of their holes like worms of the earth: they shall be afraid of the Lord our God, and shall fear because of thee.</tw-passagedata><tw-passagedata pid="127" name="Psalm 5:4 KJV" tags="bible" position="1650,1200" size="100,100">For thou art not a God that hath pleasure in wickedness: neither shall evil dwell with thee.</tw-passagedata><tw-passagedata pid="128" name="Psalm 50:1-3 KJV" tags="bible promise" position="1750,1200" size="100,100">The mighty God, even the Lord, hath spoken, and called the earth from the rising of the sun unto the going down thereof. Out of Zion, the perfection of beauty, God hath shined. Our God shall come, and shall not keep silence: a fire shall devour before him, and it shall be very tempestuous round about him. </tw-passagedata><tw-passagedata pid="129" name="Malachi 3:2-3 KJV" tags="bible" position="1850,1200" size="100,100">But who may abide the day of his coming? and who shall stand when he appeareth? for he is like a refiner’s fire, and like fullers’ sope: And he shall sit as a refiner and purifier of silver: and he shall purify the sons of Levi, and purge them as gold and silver, that they may offer unto the Lord an offering in righteousness.</tw-passagedata><tw-passagedata pid="130" name="Daniel 7:9-10 KJV" tags="bible looking-glass" position="1950,1200" size="100,100">I beheld till the thrones were cast down, and the Ancient of days did sit, whose garment was white as snow, and the hair of his head like the pure wool: his throne was like the fiery flame, and his wheels as burning fire. A fiery stream issued and came forth from before him: thousand thousands ministered unto him, and ten thousand times ten thousand stood before him: the judgment was set, and the books were opened.</tw-passagedata><tw-passagedata pid="131" name="Matthew 24:30 KJV" tags="bible promise looking-glass" position="1050,1300" size="100,100">And then shall appear the sign of the Son of man in heaven: and then shall all the tribes of the earth mourn, and they shall see the Son of man coming in the clouds of heaven with power and great glory.</tw-passagedata><tw-passagedata pid="132" name="Matthew 3:12 KJV" tags="bible promise" position="1150,1300" size="100,100">Whose fan is in his hand, and he will throughly purge his floor, and gather his wheat into the garner; but he will burn up the chaff with unquenchable fire.</tw-passagedata><tw-passagedata pid="133" name="Malachi 4:1 KJV" tags="bible promise" position="1350,1300" size="100,100">For, behold, the day cometh, that shall burn as an oven; and all the proud, yea, and all that do wickedly, shall be stubble: and the day that cometh shall burn them up, saith the Lord of hosts, that it shall leave them neither root nor branch.</tw-passagedata><tw-passagedata pid="134" name="Matthew 18:30 KJV" tags="bible promise" position="1250,1300" size="100,100">And he would not: but went and cast him into prison, till he should pay the debt.</tw-passagedata><tw-passagedata pid="135" name="Luke 3:17 KJV" tags="bible" position="1450,1300" size="100,100">Whose fan is in his hand, and he will throughly purge his floor, and will gather the wheat into his garner; but the chaff he will burn with fire unquenchable.</tw-passagedata><tw-passagedata pid="136" name="Romans 2:14-15 KJV" tags="bible" position="1550,1300" size="100,100">For when the Gentiles, which have not the law, do by nature the things contained in the law, these, having not the law, are a law unto themselves: Which shew the work of the law written in their hearts, their conscience also bearing witness, and their thoughts the mean while accusing or else excusing one another;</tw-passagedata><tw-passagedata pid="137" name="03-SA-1" tags="moment tree" position="425,1525" size="100,100">[@] Now I saw in my dream, that the highway up which Christian was to go, was fenced on either side with a wall, and that wall was called __Salvation__ (Isaiah 26:1).  
 
 [@] Up this way, therefore, did burdened Christian run, but not without great difficulty, because of the load on his back. He ran thus till he came at a place somewhat ascending; and upon that place stood a cross, and a little below, in the bottom, a sepulchre. 
 
-[@} So I saw in my dream, that just as Christian came up with the cross, his burden loosed from off his shoulders, and fell from off his back, and began to tumble, and so continued to do till it came to the mouth of the sepulchre, where it fell in, and I saw it no more. 
+[@] So I saw in my dream, that just as Christian came up with the cross, his burden loosed from off his shoulders, and fell from off his back, and began to tumble, and so continued to do till it came to the mouth of the sepulchre, where it fell in, and I saw it no more. 
 
 [@] Then was Christian glad and lightsome, and said with a merry heart,
 
@@ -2357,7 +2427,7 @@ And with that I saw many catched up and __carried away__ (1 Thessalonians 4:16-1
 
 [@] And so they lay down to sleep again, and Christian went on [[his way|03-SA-1-34-35]].
 
-[@] Yet he was troubled to think that men in that danger should so little esteem the kindness of him that so freely offered to help them, both by awakening of them, counselling of them, and proffering to help them off with their irons.</tw-passagedata><tw-passagedata pid="144" name="Proverbs 23:34 KJV" tags="bible" position="1550,1525" size="100,100">Yea, thou shalt be as he that lieth down in the midst of the sea, or as he that lieth upon the top of a mast.</tw-passagedata><tw-passagedata pid="145" name="1 Peter 5:8 KJV" tags="bible" position="1650,1525" size="100,100">Be sober, be vigilant; because your adversary the devil, as a roaring lion, walketh about, seeking whom he may devour:</tw-passagedata><tw-passagedata pid="146" name="03-SA-1-34-35" tags="moment narrow_way" position="675,1525" size="100,100">[@] And as he was troubled thereabout, he espied two men come tumbling over the wall, on the left hand of the narrow way; and they made up apace to him. The name of the one was Formalist, and the name of the other Hypocrisy. So, as I said, they drew up unto him, who thus entered with them into discourse.
+[@] Yet he was troubled to think that men in that danger should so little esteem the kindness of him that so freely offered to help them, both by awakening of them, counselling of them, and proffering to help them off with their irons.</tw-passagedata><tw-passagedata pid="144" name="Proverbs 23:34 KJV" tags="bible" position="1550,1525" size="100,100">Yea, thou shalt be as he that lieth down in the midst of the sea, or as he that lieth upon the top of a mast.</tw-passagedata><tw-passagedata pid="145" name="1 Peter 5:8 KJV" tags="bible" position="1650,1525" size="100,100">Be sober, be vigilant; because your adversary the devil, as a roaring lion, walketh about, seeking whom he may devour:</tw-passagedata><tw-passagedata pid="146" name="03-SA-1-34-35" tags="moment narrow_way" position="675,1525" size="100,100">[@] And as he was troubled thereabout, he espied two men come tumbling over the wall, on the left hand of the narrow way; and they made up apace to him. The name of the one was Formality, and the name of the other Hypocrisy. So, as I said, they drew up unto him, who thus entered with them into discourse.
 
 [1] Gentlemen, whence came you, and whither do you go?
 
@@ -3100,7 +3170,7 @@ This, Talkative is not aware of; he thinks that hearing and saying will make a g
 
 [1] It will not be said then, Did you believe? but, Were you doers, or talkers only? and accordingly shall they be judged. The end of the world is compared to __our harvest__ (Matthew 13:30), and you know men at harvest regard nothing but fruit. Not that any thing can be accepted that is not of faith; but I speak this to show you how insignificant the profession of Talkative will be at that day.
 
-[51] This brings to my mind that of Moses, by which he describeth the beast that is clean ( Leviticus 11; Deuteronomy 14). He is such an one that parteth the hoof, and cheweth the cud; not that parteth the hoof only, or that cheweth the cud only. The hare cheweth the cud, but yet is unclean, because he parteth not the hoof.
+[51] This brings to my mind that of Moses, by which he describeth the beast that is clean (Leviticus 11; Deuteronomy 14). He is such an one that parteth the hoof, and cheweth the cud; not that parteth the hoof only, or that cheweth the cud only. The hare cheweth the cud, but yet is unclean, because he parteth not the hoof.
 
 [51] And this truly resembleth Talkative: he cheweth the cud, he seeketh knowledge; he cheweth upon the word, but he divideth not the hoof. He parteth not with the way of sinners; but, as the hare, he retaineth the foot of the dog or bear, and therefore he is unclean.
 
@@ -3869,18 +3939,18 @@ no, not to another man’s person; much more, then, are we forbidden to take his
 
 [1] and [71] Yes.
 
-[83] Those that you see lie dashed in pieces at the bottom of this mountain are they; and they have continued to this day unburied, as you see, for an example to others to take heed how they clamber too high, or how they come too near the brink of this mountain.
+[38] Those that you see lie dashed in pieces at the bottom of this mountain are they; and they have continued to this day unburied, as you see, for an example to others to take heed how they clamber too high, or how they come too near the brink of this mountain.
 &lt;&lt;include &quot;08-WO-1-71-81&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="349" name="08-CA-1-71-83" tags="moment mountain_#5" position="550,4825" size="100,100">[@] Then I saw that they had them to the top of another mountain, and the name of that is Caution, and bid them look afar off; which, when they did, they perceived, as they thought, several men walking up and down among the tombs that were there; and they perceived that the men were blind, because they stumbled sometimes upon the tombs, and because they could not get out from among them. Then said Christian,
 
 [1] What means this?
 
-[83] Did you not see, a little below these mountains, a stile that led into a meadow, on the left hand of this way?
+[38] Did you not see, a little below these mountains, a stile that led into a meadow, on the left hand of this way?
 
 [1] and [71] Yes.
 
-[83] From that stile there goes a path that leads directly to Doubting Castle, which is kept by Giant Despair; and these men (pointing to them among the tombs) came once on pilgrimage, as you do now, even until they came to that same stile.
+[38] From that stile there goes a path that leads directly to Doubting Castle, which is kept by Giant Despair; and these men (pointing to them among the tombs) came once on pilgrimage, as you do now, even until they came to that same stile.
 
-[83] And because the right way was rough in that place, they chose to go out of it into that meadow, and there were taken by Giant Despair, and cast into Doubting Castle; where after they had a while been kept in the dungeon, he at last did put out their eyes, and led them among those tombs, where he has left them to wander to this very day, that the saying of the wise man might be fulfilled, 
+[38] And because the right way was rough in that place, they chose to go out of it into that meadow, and there were taken by Giant Despair, and cast into Doubting Castle; where after they had a while been kept in the dungeon, he at last did put out their eyes, and led them among those tombs, where he has left them to wander to this very day, that the saying of the wise man might be fulfilled, 
 &gt; __He that wandereth out of the way of understanding shall remain in the congregation of the dead.__  (Proverbs 21:16)
 [@] Then Christian and Hopeful looked upon one another, with tears gushing out, but yet said nothing to the shepherds.
 &lt;&lt;include &quot;08-WO-1-71-81&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="350" name="08-BY-1-71-81-82" tags="moment by-way_to_hell" position="675,4825" size="100,100">[@] Then I saw in my dream, that the shepherds had them to another place in a bottom, where was a door on the side of a hill; and they opened the door, and bid them look in. 
@@ -4334,18 +4404,21 @@ So I continued praying until the Father showed me his Son.
 [71] One day I was very sad, I think sadder than at any one time in my life; and this sadness was through a fresh sight of the greatness and vileness of my sins. 
 
 [71] And as I was then looking for nothing but hell, and the everlasting damnation of my soul, suddenly, as I thought, I saw the Lord Jesus looking down from heaven upon me, and saying,
-&gt; [α] &lt;&lt;book &quot;Acts 16:31 KJV&quot;&gt;&gt;
+&gt; &lt;&lt;book &quot;Acts 16:31 KJV&quot;&gt;&gt;
 But I replied, 
-&gt; Lord, I am a great, a very great sinner: and he answered,
-&gt; [α] &lt;&lt;book &quot;2 Corinthians 12:9 KJV&quot;&gt;&gt;
+&gt; Lord, I am a great, a very great sinner: 
+and he answered,
+&gt; &lt;&lt;book &quot;2 Corinthians 12:9 KJV&quot;&gt;&gt;
 Then I said, 
-&gt;  But, Lord, what is believing? And then I saw from that saying,
-&gt; [α] &lt;&lt;book &quot;John 6:35 KJV&quot;&gt;&gt;
+&gt;  But, Lord, what is believing?
+And then I saw from that saying,
+&gt; &lt;&lt;book &quot;John 6:35 KJV&quot;&gt;&gt;
 that believing and coming was all one; and that he that came, that is, that ran out in his heart and affections after salvation by Christ, he indeed believed in Christ.
 
 [71] Then the water stood in mine eyes, and I asked further, 
-&gt; But, Lord, may such a great sinner as I am be indeed accepted of thee, and be saved by thee? And I heard him say,
-&gt; [α] &lt;&lt;book &quot;John 6:37 KJV&quot;&gt;&gt;
+&gt; But, Lord, may such a great sinner as I am be indeed accepted of thee, and be saved by thee?
+And I heard him say,
+&gt; &lt;&lt;book &quot;John 6:37 KJV&quot;&gt;&gt;
 Then I said, 
 &gt;  But how, Lord, must I consider of thee in my coming to thee, that my faith may be placed aright upon thee? 
 [α] 
@@ -5095,7 +5168,7 @@ But if thou yet shalt slight it, thou wilt be
 		&lt;&lt;/if&gt;&gt;
 	&lt;&lt;/if&gt;&gt;
 &lt;&lt;/widget&gt;&gt;
-&lt;&lt;/nobr&gt;&gt;</tw-passagedata><tw-passagedata pid="511" name="00-journal" tags="" position="1050,150" size="100,100">&lt;&lt;nobr&gt;&gt;
+&lt;&lt;/nobr&gt;&gt;</tw-passagedata><tw-passagedata pid="511" name="00-journal" tags="journal" position="1050,150" size="100,100">&lt;&lt;nobr&gt;&gt;
 &lt;div class=&quot;header&quot;&gt;&lt;/div&gt;
 &lt;&lt;do tag &quot;journal&quot;&gt;&gt;
 	&lt;&lt;if $journal.length is 0&gt;&gt;
@@ -5130,8 +5203,15 @@ That finds the light and grace that in them be.&lt;/q&gt; &lt;&lt;include &quot;
 	&lt;&lt;done&gt;&gt;
 		&lt;&lt;run $(&#39;.macro-cycle&#39;).on(&#39;click&#39;, () =&gt; $(document).trigger({
 			type: &#39;:redo&#39;,
-			detail: { tags : [ &#39;cycle&#39; ] }
-			}))&gt;&gt;
+			detail: { tags: [ &#39;cycle&#39; ] }
+			}).trigger({
+			type: &#39;:passagedisplay&#39;,
+			detail: {
+				content: document.querySelector(&#39;#passages .passage&#39;),
+				passage: Story.get(State.passage)
+			}
+			})
+			)&gt;&gt;
 	&lt;&lt;/done&gt;&gt;
 &lt;&lt;/do&gt;&gt;
 &lt;br&gt;
@@ -5350,7 +5430,7 @@ Then shouted a company of them that stood round about, and harped with their har
 
 [©] Yet they came in: but behold, they found the good woman preparing to be gone from her house. So they began, and said,
 
-[12] and [13] Neighbor, pray what is your meaning by this?
+[36] and [13] Neighbor, pray what is your meaning by this?
 
 [©] Christiana answered, and said to the eldest of them, whose name was Mrs. Timorous,
 
@@ -5358,19 +5438,19 @@ Then shouted a company of them that stood round about, and harped with their har
 
 [©] This Timorous was daughter to him that met Christian upon the Hill of Difficulty, and would have had him go back for fear of the lions.
 
-[12] For what journey, I pray you?
+[36] For what journey, I pray you?
 
 [7] Even to go after my good husband. And with that she fell a weeping.
 
-[12] I hope not so, good neighbor; pray, for your poor children’s sake, do not so unwomanly cast away yourself.
+[36] I hope not so, good neighbor; pray, for your poor children’s sake, do not so unwomanly cast away yourself.
 
 [7] Nay, my children shall go with me; not one of them is willing to stay behind.
 
-[12] I wonder in my very heart what or who has brought you into this mind! 
+[36] I wonder in my very heart what or who has brought you into this mind! 
 
 [7] O neighbor, knew you but as much as I do, I doubt not but that you would go along with me.
 
-[12] Prithee, what new knowledge hast thou got, that so worketh off thy mind from thy friends, and that tempteth thee to go nobody knows where?
+[36] Prithee, what new knowledge hast thou got, that so worketh off thy mind from thy friends, and that tempteth thee to go nobody knows where?
 
 [7] I have been sorely afflicted since my husband’s departure from me; but especially since he went over the river. But that which troubleth me most is, my churlish carriage to him when he was under his distress. Besides, I am now as he was then; nothing will serve me but going on pilgrimage.
 
@@ -5378,13 +5458,13 @@ Then shouted a company of them that stood round about, and harped with their har
 
 [7] The Prince of the place has also sent for me, with promise of entertainment, if I shall come to him; his messenger was here even now, and has brought me a letter, which invites me to come. And with that she plucked out her letter, and read it, and said to them, What now will you say to this?
 
-[12] Oh, the madness that has possessed thee and thy husband, to run yourselves upon such difficulties!
+[36] Oh, the madness that has possessed thee and thy husband, to run yourselves upon such difficulties!
 
-[12] You have heard, I am sure what your husband did meet with, even in a manner at the first step that he took on his way, as our neighbor Obstinate can yet testify, for he went along with him; yea, and Pliable too, until they, like wise men, were afraid to go any further.
+[36] You have heard, I am sure what your husband did meet with, even in a manner at the first step that he took on his way, as our neighbor Obstinate can yet testify, for he went along with him; yea, and Pliable too, until they, like wise men, were afraid to go any further.
 
-[12] We also heard, over and above, how he met with the lions, Apollyon, the Shadow of Death, and many other things. Nor is the danger that he met with at Vanity Fair to be forgotten by thee. For if he, though a man, was so hard put to it, what canst thou, being but a poor woman, do?
+[36] We also heard, over and above, how he met with the lions, Apollyon, the Shadow of Death, and many other things. Nor is the danger that he met with at Vanity Fair to be forgotten by thee. For if he, though a man, was so hard put to it, what canst thou, being but a poor woman, do?
 
-[12] Consider also, that these four sweet babes are thy children, thy flesh and thy bones. Wherefore, though thou shouldest be so rash as to cast away thyself, yet, for the sake of the fruit of thy body, keep thou at home.
+[36] Consider also, that these four sweet babes are thy children, thy flesh and thy bones. Wherefore, though thou shouldest be so rash as to cast away thyself, yet, for the sake of the fruit of thy body, keep thou at home.
 
 [7] Tempt me not, my neighbor: I have now a price put into my hands to get gain, and I should be a fool of the greatest size if I should have no heart to strike in with the opportunity.
 
@@ -5394,7 +5474,7 @@ Then shouted a company of them that stood round about, and harped with their har
 
 [©] Then Timorous reviled her, and said to her fellow,
 
-[12] Come, neighbor Mercy, let us leave her in her own hands, since she scorns our counsel and company.
+[36] Come, neighbor Mercy, let us leave her in her own hands, since she scorns our counsel and company.
 
 [©] But Mercy was at a stand, and could not so readily comply with her neighbor; and that for a two fold reason. 
 1. Her bowels yearned over Christiana. So she said within herself, 
@@ -5407,23 +5487,23 @@ Then shouted a company of them that stood round about, and harped with their har
 
 [©] But she told her not of her second reason, but kept it to herself. 
 
-[12] Well, I see you have a mind to go a fooling too; but take heed in time, and be wise: while we are out of danger, we are out; but when we are in, we are in.
+[36] Well, I see you have a mind to go a fooling too; but take heed in time, and be wise: while we are out of danger, we are out; but when we are in, we are in.
 
 [©] So Mrs. Timorous returned to [[her house|20-TI-12-14-15-16-17]], and Christiana betook herself to [[her journey.|21-PL-7-13]]</tw-passagedata><tw-passagedata pid="534" name="2 Corinthians 5:1-4 KJV" tags="bible" position="3400,400" size="100,100">For we know that if our earthly house of this tabernacle were dissolved, we have a building of God, an house not made with hands, eternal in the heavens. For in this we groan, earnestly desiring to be clothed upon with our house which is from heaven: If so be that being clothed we shall not be found naked. For we that are in this tabernacle do groan, being burdened: not for that we would be unclothed, but clothed upon, that mortality might be swallowed up of life.</tw-passagedata><tw-passagedata pid="535" name="20-TI-12-14-15-16-17" tags="moment hometown" position="2900,425" size="100,100">[©] But when Timorous was got home to her house she sends for some of her neighbors, to wit, Mrs. Bat’s-Eyes, Mrs. Inconsiderate, Mrs. Light-Mind, and Mrs. Know-Nothing.
 
 [©] So when they were come to her house, she falls to telling of the story of Christiana, and of her intended journey. And thus she began her tale: 
 
-[12] Neighbors, having had little to do this morning, I went to give Christiana a visit; and when I came at the door I knocked, as you know it is our custom; and she answered, 
+[36] Neighbors, having had little to do this morning, I went to give Christiana a visit; and when I came at the door I knocked, as you know it is our custom; and she answered, 
 &gt; [7] If you come in God’s name, come in. 
 So in I went, thinking all was well; but, when I came in I found her preparing herself to depart the town, she, and also her children.
 
-[12] So I asked her what was her meaning by that. And she told me, in short, that she was now of a mind to go on pilgrimage, as did her husband. She told me also of a dream that she had, and how the King of the country where her husband was, had sent an inviting letter to come thither.
+[36] So I asked her what was her meaning by that. And she told me, in short, that she was now of a mind to go on pilgrimage, as did her husband. She told me also of a dream that she had, and how the King of the country where her husband was, had sent an inviting letter to come thither.
 
 [17] And what, do you think she will go?
 
-[12] Aye, go she will, whatever comes on’t; and methinks I know it by this; for that which was my great argument to persuade her to stay at home, (to wit, the troubles she was like to meet with on the way,) is one great argument with her to put her forward on her journey.
+[36] Aye, go she will, whatever comes on’t; and methinks I know it by this; for that which was my great argument to persuade her to stay at home, (to wit, the troubles she was like to meet with on the way,) is one great argument with her to put her forward on her journey.
 
-[12] For she told me in so many words, The bitter goes before the sweet; yea, and forasmuch as it doth, it makes the sweet the sweeter.
+[36] For she told me in so many words, The bitter goes before the sweet; yea, and forasmuch as it doth, it makes the sweet the sweeter.
 
 [14] Oh, this blind and foolish woman! And will she not take warning by her husband’s afflictions? For my part, I see, if he were here again, he would rest himself content in a whole skin, and never run so many hazards for nothing.
 
@@ -5457,7 +5537,7 @@ So in I went, thinking all was well; but, when I came in I found her preparing h
 
 [7] Wherefore weepeth my sister so?
 
-[12] Alas! who can but lament, that shall but rightly consider what a state and condition my poor relations are in, that yet remain in our sinful town? And that which makes my grief the more heavy is, because they have no instructor, nor any to tell them what is to come.
+[36] Alas! who can but lament, that shall but rightly consider what a state and condition my poor relations are in, that yet remain in our sinful town? And that which makes my grief the more heavy is, because they have no instructor, nor any to tell them what is to come.
 
 [7] Pity becomes pilgrims; and thou dost weep for thy friends, as my good Christian did for me when he left me: he mourned for that I would not heed nor regard him; but his Lord and ours did gather up his tears, and put them into his bottle; and now both I and thou, and these my sweet babes, are reaping the fruit and benefit of them.
 
@@ -6022,7 +6102,7 @@ How can I then want any thing
 
 [@] The children also stood amazed, to see into what fashion they were brought.
 
-[@] The Interpreter then called for a man-servant of his, one Great-heart, and bid him take A sword, and helmet, and shield; and,
+[@] The Interpreter then called for a man-servant of his, one Great-Heart, and bid him take A sword, and helmet, and shield; and,
 
 [Π] Take these my daughters, conduct them to the house called Beautiful, at which place they will rest next.
 
@@ -6118,14 +6198,14 @@ To take my cross up day by day,
 [7] True; methinks it makes my heart bleed to think that he should bleed for me.
 
 [7]
-&gt; &lt;&lt;journal &quot;Christina&#39;s prayer at the cross&quot;&gt;&gt;
+&gt; &lt;&lt;journal &quot;Christiana&#39;s prayer at the cross&quot;&gt;&gt;
 [231] You speak now in the warmth of your affections; will it, think you, be always thus with you?
 
 [231] Besides, this is not communicated to every one, nor to every one that did see your Jesus bleed. There were that stood by, and that saw the blood run from the heart to the ground, and yet were so far off this, that instead of lamenting, they laughed at him, and, instead of becoming his disciples, did harden their hearts against him.
 
 [231] So that all that you have, my daughters, you have by peculiar impression made by a divine contemplating upon what I have spoken to you. Remember, that ‘twas told you, that the hen, by her common call, gives no meat to her chickens. This you have therefore by a special grace.
 
-[@] Now I saw in my dream, that they [[went on …|23-GU-7-13-231]]</tw-passagedata><tw-passagedata pid="571" name="Romans 5:19 KJV" tags="bible" position="3200,1650" size="100,100">For as by one man’s disobedience many were made sinners, so by the obedience of one shall many be made righteous.</tw-passagedata><tw-passagedata pid="572" name="Romans 5:17 KJV" tags="bible anchor" position="3300,1650" size="100,100">For if by one man’s offence death reigned by one; much more they which receive abundance of grace and of the gift of righteousness shall reign in life by one, Jesus Christ.</tw-passagedata><tw-passagedata pid="573" name="Romans 8:34 KJV" tags="bible prayer" position="3400,1650" size="100,100">Who is he that condemneth? It is Christ that died, yea rather, that is risen again, who is even at the right hand of God, who also maketh intercession for us.</tw-passagedata><tw-passagedata pid="574" name="Galatians 3:13 KJV" tags="bible" position="3500,1650" size="100,100">Christ hath redeemed us from the curse of the law, being made a curse for us: for it is written, Cursed is every one that hangeth on a tree:</tw-passagedata><tw-passagedata pid="575" name="Christina&#39;s prayer at the cross" tags="journal" position="2275,1650" size="100,100">Oh, thou loving One: 
+[@] Now I saw in my dream, that they [[went on …|23-GU-7-13-231]]</tw-passagedata><tw-passagedata pid="571" name="Romans 5:19 KJV" tags="bible" position="3200,1650" size="100,100">For as by one man’s disobedience many were made sinners, so by the obedience of one shall many be made righteous.</tw-passagedata><tw-passagedata pid="572" name="Romans 5:17 KJV" tags="bible anchor" position="3300,1650" size="100,100">For if by one man’s offence death reigned by one; much more they which receive abundance of grace and of the gift of righteousness shall reign in life by one, Jesus Christ.</tw-passagedata><tw-passagedata pid="573" name="Romans 8:34 KJV" tags="bible prayer" position="3400,1650" size="100,100">Who is he that condemneth? It is Christ that died, yea rather, that is risen again, who is even at the right hand of God, who also maketh intercession for us.</tw-passagedata><tw-passagedata pid="574" name="Galatians 3:13 KJV" tags="bible" position="3500,1650" size="100,100">Christ hath redeemed us from the curse of the law, being made a curse for us: for it is written, Cursed is every one that hangeth on a tree:</tw-passagedata><tw-passagedata pid="575" name="Christiana&#39;s prayer at the cross" tags="journal" position="2275,1650" size="100,100">Oh, thou loving One: 
 Oh, thou blessed One. 
 Thou deservest to have me; 
    thou hast bought me. 
@@ -6276,7 +6356,7 @@ Yea, they will rather choose to walk upon a snare than to go up this hill, and t
 
 [231] How now, my boys; do you love to go before when no danger doth approach, and love to come behind so soon as the lions appear?
 
-[@] Now, as they went on, Mr. Great-heart drew his sword, with intent to make a way for the pilgrims in spite of the lions. Then there appeared one that, it seems, had taken upon him to back the lions; and he said to the pilgrims’ guide,
+[@] Now, as they went on, Mr. Great-Heart drew his sword, with intent to make a way for the pilgrims in spite of the lions. Then there appeared one that, it seems, had taken upon him to back the lions; and he said to the pilgrims’ guide,
 
 [241] What is the cause of your coming hither?
 
@@ -6357,21 +6437,17 @@ Lest, if he do not, here he speed
 
 [@] She went in, therefore, and told it. But oh, what noise for gladness was there within when the damsel did but drop that out of her mouth!
 
-[@] So they came with haste to the Porter, for Christana stood still at the door. Then some of the most grave said unto her, 
-
-Come in, Christiana, come in, thou wife of that good man; come in, thou blessed woman, come in, with all that are with thee.
-
+[@] So they came with haste to the Porter, for Christiana stood still at the door. Then some of the most grave said unto her, 
+&gt; Come in, Christiana, come in, thou wife of that good man; come in, thou blessed woman, come in, with all that are with thee.
 [@] So she went in, and they followed her that were her children and companions.
 
 [@] Now when they were gone in, they were had into a large room, where they were bidden to sit down: so they sat down, and the chief of the house were called to see and welcome the guests. 
 
 [@] Then they came in, and understanding who they were, did salute each other with a kiss, and said, 
-
-Welcome, ye vessels of the grace of God; welcome to us, your friends. 
-
+&gt; Welcome, ye vessels of the grace of God; welcome to us, your friends. 
 [@] Now, because it was somewhat late, and because the pilgrims were weary with their journey, and also made faint with the sight of the fight, and of the terrible lions, they desired, as soon as might be, to prepare to go to rest.
-
-Nay, said those of the family, refresh yourselves first with a morsel of meat; for they had prepared for them __a lamb__ (Exodus 12:21; John 1:29), with the accustomed sauce belonging thereto; for the Porter had heard before of their coming, and had told it to them within.
+&gt; Nay, refresh yourselves first with a morsel of meat; 
+[@] Said those of the family, for they had prepared for them __a lamb__ (Exodus 12:21; John 1:29), with the accustomed sauce belonging thereto; for the Porter had heard before of their coming, and had told it to them within.
 
 [@] So when they had supped, and ended their prayer with a psalm, they desired they might go to rest.
 
@@ -6440,9 +6516,9 @@ We need not, when abed, to lie awake to talk with God; he can visit us while we 
 [@] So they consented, and stayed there about a month or above, and became very profitable one to another.
 &lt;&lt;include &quot;24-LO&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="595" name="24-LO" tags="optional" position="2900,2125" size="100,100">* [[Prudence&#39;s lesson I|24-LO-7-8-9-10-11-42]]
 * [[Mercy had a visitor|24-LO-13-42-243]]
-* [[Christina&#39;s eldest son fell sick|24-LO-7-8-9-244]]
+* [[Christiana&#39;s eldest son fell sick|24-LO-7-8-9-244]]
 * [[Prudence&#39;s lesson II|24-LO-8-42]]
-* [[Christina petitioned for Mr. Great-Heart|24-LO-7-10-38-42]] to go with them
+* [[Christiana petitioned for Mr. Great-Heart|24-LO-7-10-38-42]] to go with them
 * The pilgrims were shown [[profitable things|24-LO-7-13-38-42-231]] as food for thought</tw-passagedata><tw-passagedata pid="596" name="24-LO-7-8-9-10-11-42" tags="moment lodge" position="2525,2275" size="100,100">[@] And because Prudence would see how Christiana had brought up her children, she asked leave of her to catechise them. So she gave her free consent.
 
 [@] Then she began with her youngest, whose name was James.
@@ -6865,7 +6941,7 @@ His truth at all times firmly stood,
 
 [231] But we will leave the good man; he is at rest: he also had a brave victory over his enemy. Let Him grant, that dwelleth above, that we fare no worse, when we come be tried, than he.
 
-[231] But we will come again to this Valley of Humiliation. It is the best and most fruitful piece of ground in all those parts. t is fat ground, and as you see, consisteth much in meadows; and if a man was to come here in the summer-time, as we do now, if he knew not any thing before thereof, and if he also delighted himself in the sight of his eyes, he might see that which would be delightful to him.
+[231] But we will come again to this Valley of Humiliation. It is the best and most fruitful piece of ground in all those parts. It is fat ground, and as you see, consisteth much in meadows; and if a man was to come here in the summer-time, as we do now, if he knew not any thing before thereof, and if he also delighted himself in the sight of his eyes, he might see that which would be delightful to him.
 
 [231] Behold how green this valley is; also how beautified with __lillies.__ (Song of Solomon 2:1)
 
@@ -7625,7 +7701,7 @@ Who that he lives would convince me,
 
 [261] Well, now you are here, and since, as I know, Mr. Great-Heart is good at his weapons, if you please, after we have refreshed ourselves, we will walk into the fields, to see if we can do any good.
 
-[261] About a mile from hence there is one [[Slay-good, a giant|26-WI-231-261-264-266-267]], that doth much annoy the King’s highway in these parts; and I know whereabout his haunt is. He is master of a number of thieves: ‘t would be well if we could clear these parts of him.
+[261] About [[a mile from hence|26-WI-231-261-264-266-267]] there is one Slay-good, a giant, that doth much annoy the King’s highway in these parts; and I know whereabout his haunt is. He is master of a number of thieves: ‘t would be well if we could clear these parts of him.
 
 [@] So they consented and went: Mr. Great-Heart with his sword, helmet, and shield; and the rest with spears and staves.</tw-passagedata><tw-passagedata pid="714" name="Isaiah 53:1-2 KJV" tags="bible looking-glass" position="3900,4025" size="100,100">Who hath believed our report? and to whom is the arm of the Lord revealed? For he shall grow up before him as a tender plant, and as a root out of a dry ground: he hath no form nor comeliness; and when we shall see him, there is no beauty that we should desire him.</tw-passagedata><tw-passagedata pid="715" name="26-WI-231-261-264-266-267" tags="moment wilderness" position="2775,3950" size="100,100">[@] When they came to the place where he was, they found him with one Feeble-mind in his hand, whom his servants had brought unto him, having taken him in the way.
 
@@ -7643,7 +7719,7 @@ Who that he lives would convince me,
 
 [@] So he smote him, and slew him, and cut off his head, and brought it away to [[the inn|26-IN-261-264-267]]. He also took Feeble-mind the pilgrim, and brought him with him to his lodgings.</tw-passagedata><tw-passagedata pid="716" name="26-IN-261-264-267" tags="moment inn" position="2650,3950" size="100,100">[@] When they were come home, they showed his head to the family, and set it up, as they had done others before, for a terror to those that should attempt to do as he hereafter.
 
-[@] Then they asked Mr. Feeble-Mind how he fell into his hands. Then said the poor man,
+[@] Then they asked Mr. Feeble-mind how he fell into his hands. Then said the poor man,
 
 [267] I am a sickly man, as you see: and because death did usually once a day knock at my door, I thought I should never be well at home; so I betook myself to a pilgrim’s life, and have traveled hither from the town of Uncertain, where I and my father were born.
 
@@ -7686,9 +7762,9 @@ That very Providence whose face is death,
 I taken was, he did escape and flee;
    Hands cross’d gave death to him and life to me.</tw-passagedata><tw-passagedata pid="719" name="26-IN-231-264-267-269" tags="moment inn" position="2525,3950" size="100,100">[@] When they were to depart, Gaius made them a feast, and they did eat and drink, and were merry.
 
-[@] Now the hour was come that they must be gone; wherefore Mr. Great-heart called for a reckoning. But Gaius told him, that at his house it was not the custom for pilgrims to pay for their entertainment.
+[@] Now the hour was come that they must be gone; wherefore Mr. Great-Heart called for a reckoning. But Gaius told him, that at his house it was not the custom for pilgrims to pay for their entertainment.
 
-[@] He boarded them by the year, but looked for his pay from the good Samaritan, who had promised him, at his return, whatsoever charge he was at with them, faithfully to __repay him__ (Luke 10:34-35). Then said Mr. Great-heart to him, 
+[@] He boarded them by the year, but looked for his pay from the good Samaritan, who had promised him, at his return, whatsoever charge he was at with them, faithfully to __repay him__ (Luke 10:34-35). Then said Mr. Great-Heart to him, 
 
 [231] 
 &gt; &lt;&lt;book &quot;3 John 1:5-6 KJV&quot;&gt;&gt;
@@ -7704,7 +7780,7 @@ I taken was, he did escape and flee;
 
 [267] Nay, I am so weak a man as to be offended with that which others have a liberty to do. I do not yet know all the truth: I am a very ignorant Christian man. Sometimes, if I hear some rejoice in the Lord, it troubles me because I cannot do so too.
 
-[267[ It is with me as it is with a weak man among the strong, or as with a sick man among the healthy, or as a lamp despised; so that I know not what to do. 
+[267] It is with me as it is with a weak man among the strong, or as with a sick man among the healthy, or as a lamp despised; so that I know not what to do. 
 &gt; &lt;&lt;book &quot;Job 12:5 KJV&quot;&gt;&gt;
 [231] But, brother, I have it in commission to __comfort the feeble-minded__ (1 Thessalonians 5:14), and to support the weak. You must needs go along with us; __we will wait for you__ (1 Corinthians 9:22); we will lend you our help; we will __deny ourselves of some things__ (1 Corinthians 8:9-13), both opinionative and practical, for your sake: we will not enter into doubtful disputations before you; we will be made all things to you, rather than you shall be left behind. 
 
@@ -7857,15 +7933,19 @@ I taken was, he did escape and flee;
 [267] I found this true, to my cost and comfort: to my cost, when he threatened to pick my bones every moment; and to my comfort, when I saw Mr. Great-Heart and his friends, with their weapons, approach so near for my deliverance.
 
 [@] Then said Mr. Holy-man, 
+
 [274] There are two things that we have need to possess who go on pilgrimage; courage, and an unspotted life. If we have not courage, we can never hold on our way; and if our lives be loose, we will make the very name of a pilgrim stink.
 
 [@] Then said Mr. Love-saints, 
+
 [275] I hope this caution is not needful among you: but truly there are many that go upon the road, who rather declare themselves strangers to pilgrimage, than strangers and pilgrims on the earth.
 
 [@] Then said Mr. Dare-not-lie,
+
 [276] Tis true. They have neither the pilgrim’s weed, nor the pilgrim’s courage; they go not uprightly, but all awry with their feet; one shoe goeth inward, another outward; and their hosen are out behind: here a rag, and there a rent, to the disparagement of their Lord.
 
 [277] These things, they ought to be troubled for; nor are the pilgrims like to have that grace put upon them and their Pilgrim’s Progress as they desire, until the way is cleared of such spots and blemishes.
+
 [@] …said Mr. Penitent, 
 
 [@] Thus they sat talking and spending the time until supper was set upon the table, unto which they went, and refreshed their weary bodies: so they [[went to rest.|27-VA]]</tw-passagedata><tw-passagedata pid="729" name="27-VA" tags="moment town_#2" position="2775,4400" size="100,100">[@] Now they staid in the fair a great while, at the house of Mr. Mnason, who in process of time gave his daughter Grace unto Samuel, Christian’s son, to wife, and his daughter Martha to Joseph.
@@ -7884,7 +7964,7 @@ I taken was, he did escape and flee;
 
 [@] Then did Mr. Great-Heart, Mr. Contrite, Mr. Holy-man, Mr. Dare-not-lie, and Mr. Penitent, with their weapons, go forth to meet him.
 
-[@] ow the monster at first was very rampant, and looked upon these enemies with great disdain; but they so belabored him, being sturdy men at arms, that they made him make a retreat: so they came home to Mr. Mnason’s house again.
+[@] Now the monster at first was very rampant, and looked upon these enemies with great disdain; but they so belabored him, being sturdy men at arms, that they made him make a retreat: so they came home to Mr. Mnason’s house again.
 
 [@] The monster, you must know, had his certain seasons to come out in, and to make his attempts upon the children of the people of the town. At these seasons did these valiant worthies watch him, and did still continually assault him; insomuch that in process of time he became not only wounded, but lame. Also he has not made that havoc of the townsmen’s children as formerly he had done; and it is verily believed by some that this beast will die of his wounds.
 
@@ -7894,7 +7974,7 @@ I taken was, he did escape and flee;
 
 [@] Well, the time grew on that the pilgrims must go on their way; wherefore they prepared for [[their journey.|27-PL]]</tw-passagedata><tw-passagedata pid="730" name="Revelation 17:3 KJV" tags="bible" position="3200,4400" size="100,100">So he carried me away in the spirit into the wilderness: and I saw a woman sit upon a scarlet coloured beast, full of names of blasphemy, having seven heads and ten horns.</tw-passagedata><tw-passagedata pid="731" name="Acts 28:10 KJV" tags="bible" position="3300,4400" size="100,100">Who also honoured us with many honours; and when we departed, they laded us with such things as were necessary.</tw-passagedata><tw-passagedata pid="732" name="27-PL" tags="moment plain_#2" position="2900,4400" size="100,100">[@] They sent for their friends; they conferred with them; they had some time set apart therein to commit each other to the protection of their Prince.
 
-[@]There were again that brought them of such things as they had, that were fit for the weak and the strong, for the women and the men, and so laded them with such things __as were necessary.__ (Acts 28:10) Then they set forward on their way; and their friends accompanying them so far as was convenient, they again committed each other to the protection of their King, and parted.
+[@] There were again that brought them of such things as they had, that were fit for the weak and the strong, for the women and the men, and so laded them with such things __as were necessary.__ (Acts 28:10) Then they set forward on their way; and their friends accompanying them so far as was convenient, they again committed each other to the protection of their King, and parted.
 
 [@] They therefore that were of the pilgrims’ company went on, and Mr. Great-Heart went before them. Now, the women and children being weakly, they were forced to go as they could bear; by which means Mr. Ready-to-halt and Mr. Feeble-mind, had more to sympathize with their condition.
 
@@ -7909,9 +7989,7 @@ I taken was, he did escape and flee;
 
 [@] Therefore they made a stand, and thanked him that had enabled him to bear his cross so well; and the rather, because they now found that they had a benefit by such a manly suffering as his was.
 
-[@] They went on therefore after this a [[good way further|27-MO]], talking of Christian and Faithful, and how Hopeful joined himself to Christian after that Faithful was dead.
-
-</tw-passagedata><tw-passagedata pid="733" name="27-MO" tags="moment old_monument" position="3025,4400" size="100,100">[@} Now they were come up with the hill Lucre, where the silver mine was which took Demas off from his pilgrimage, and into which, as some think, By-ends fell and perished; wherefore they considered that.
+[@] They went on therefore after this a [[good way further|27-MO]], talking of Christian and Faithful, and how Hopeful joined himself to Christian after that Faithful was dead.</tw-passagedata><tw-passagedata pid="733" name="27-MO" tags="moment old_monument" position="3025,4400" size="100,100">[@] Now they were come up with the hill Lucre, where the silver mine was which took Demas off from his pilgrimage, and into which, as some think, By-ends fell and perished; wherefore they considered that.
 
 [@] But when they were come to the old monument that stood over against the hill Lucre, to wit, to the pillar of salt, that stood also within view of Sodom and its stinking lake, they marvelled, as did Christian before, that men of such knowledge and ripeness of wit as they were, should be so blinded as to turn aside here.
 
@@ -7979,7 +8057,7 @@ I taken was, he did escape and flee;
 
 When Mr. Great-Heart and his companions had performed this exploit, they took Mr. Despondency, and his daughter Much-afraid, into their protection; for they were honest people, though they were prisoners in Doubting Castle to that tyrant Giant Despair. They, therefore,
 
-[261] I say, took with us the head of the giant, (for his body they had buried under a heap of stones,) and down to the road and to our  companions we came, and show them [[what we had done.|28-ME-7-13-231-267-269-281-282]]&lt;&lt;silent&gt;&gt;[7]&lt;&lt;/silent&gt;&gt;</tw-passagedata><tw-passagedata pid="742" name="Isaiah 11:6 KJV" tags="bible" position="3900,4400" size="100,100">The wolf also shall dwell with the lamb, and the leopard shall lie down with the kid; and the calf and the young lion and the fatling together; and a little child shall lead them.</tw-passagedata><tw-passagedata pid="743" name="28-ME-7-13-231-267-269-281-282" tags="moment highway_#1" position="2650,4775" size="100,100">[@] Now, when Feeble-mind and Ready-to-halt saw that it was the head of Giant Despair indeed, they were very jocund and merry.
+[261] I say, took with us the head of the giant, (for his body they had buried under a heap of stones,) and down to the road and to our  companions we came, and show them [[what we had done.|28-ME-7-13-231-267-269-281-282]]&lt;&lt;silent&gt;&gt;[7] [281] [282]&lt;&lt;/silent&gt;&gt;</tw-passagedata><tw-passagedata pid="742" name="Isaiah 11:6 KJV" tags="bible" position="3900,4400" size="100,100">The wolf also shall dwell with the lamb, and the leopard shall lie down with the kid; and the calf and the young lion and the fatling together; and a little child shall lead them.</tw-passagedata><tw-passagedata pid="743" name="28-ME-7-13-231-267-269-281-282" tags="moment highway_#1" position="2650,4775" size="100,100">[@] Now, when Feeble-mind and Ready-to-halt saw that it was the head of Giant Despair indeed, they were very jocund and merry.
 
 [@] Now Christiana, if need was, could play upon the viol, and her daughter Mercy upon the lute: so, since they were so merry disposed, she played them a lesson, and Ready-to-halt would dance. So he took Despondency’s daughter, Much-afraid, by the hand, and to dancing they went in the road.
 
@@ -7991,7 +8069,7 @@ When Mr. Great-Heart and his companions had performed this exploit, they took Mr
 
 [@] Then he writ under it upon a marble stone these verses following:
 &gt; &lt;&lt;journal &quot;Despair no more&quot;&gt;&gt;
-[@] When these men had thus bravely showed themselves against Doubting Castle, and had slain Giant Despair, they [[went forward.|28-MO-81-82-83-84-231]]&lt;&lt;silent&gt;&gt;[7]&lt;&lt;/silent&gt;&gt;</tw-passagedata><tw-passagedata pid="744" name="Despair no more" tags="journal" position="2300,4775" size="100,100">This is the head of him whose name only
+[@] When these men had thus bravely showed themselves against Doubting Castle, and had slain Giant Despair, they [[went forward.|28-MO-81-82-83-84-231]]&lt;&lt;silent&gt;&gt;[7] ] [281] [282]&lt;&lt;/silent&gt;&gt;</tw-passagedata><tw-passagedata pid="744" name="Despair no more" tags="journal" position="2300,4775" size="100,100">This is the head of him whose name only
    In former times did pilgrims terrify.
 His castle’s down, and Diffidence his wife
    Brave Mr. Great-Heart has bereft of life.
@@ -8007,7 +8085,7 @@ This head also, when doubting cripples dance,
 
 [@] Now the shepherds seeing so great a train follow Mr. Great-Heart, (for with him they were well acquainted,) they said unto him,
 
-[82] [83] Good sir, you have got a goodly company here; pray where did you find all these?
+[82] [38] Good sir, you have got a goodly company here; pray where did you find all these?
 
 [231] 
 &gt; &lt;&lt;journal &quot;Goody company&quot;&gt;&gt;
@@ -8015,7 +8093,7 @@ This head also, when doubting cripples dance,
 
 [@] So they had them to the palace door, and then said unto them,
 
-[84] Come in, Mr. Feeble-Mind; come in Mr. Ready-to-halt; Come in, Mr. Despondency, and Mrs. Much-afraid his daughter.
+[84] Come in, Mr. Feeble-mind; come in Mr. Ready-to-halt; Come in, Mr. Despondency, and Mrs. Much-afraid his daughter.
 
 [@] Then said the shepherds to the guide,
 
@@ -8064,7 +8142,7 @@ May we have entertainment here, or must
 
 [81] This man is named Godlyman, and this garment is to show the innocency of his life. 
 
-[83] Now, those that throw dirt at him are such as hate his well-doing; but, as you see the dirt will not stick upon his clothes, so it shall be with him that liveth innocently in the world.
+[38] Now, those that throw dirt at him are such as hate his well-doing; but, as you see the dirt will not stick upon his clothes, so it shall be with him that liveth innocently in the world.
 
 [82] Whoever they be that would make such men dirty, they labor all in vain; for God, by that a little time is spent, will cause that their innocence shall break forth as the light, and their righteousness as the noonday.
 
@@ -8330,7 +8408,7 @@ and a third,
 [@] But the children began to be sorely weary, and they cried out unto him that loveth pilgrims, to make their way more comfortable. 
 
 [@] So by that they had gone a little further, a wind arose that drove away the fog, so the air became more clear. Yet they were not off (by much) of the [[Enchanted Ground|29-EN-231-261-295-296]]; only now they could see one another better, and the way wherein they should walk.</tw-passagedata><tw-passagedata pid="768" name="29-DI" tags="optional" position="2775,5575" size="100,100">* Valiant-for-truth shared [[how he come on pilgrimage|29-DA-291-292]]
-* Mr. Great-heart answered [[whether we shall know one another in the city of Zion|29-LO-231-291]]
+* Mr. Great-Heart answered [[whether we shall know one another in the city of Zion|29-LO-231-291]]
 * Valiant-for-truth talked about [[parents&#39; reactions|29-PA-231-291]] to his pilgrimage</tw-passagedata><tw-passagedata pid="769" name="29-DA-291-292" tags="moment" position="2525,5750" size="100,100">[291] Now that which caused me to come on pilgrimage was this. 
 
 [291] We had one Mr. Tell-true come into our parts, and he told it about what Christian had done, that went from the City of Destruction; namely, how he had forsaken his wife and children, and had betaken himself to a pilgrim’s life.
@@ -8629,7 +8707,7 @@ They would cry again,
 
 [@] So she went and called, and entered in at the gate with all the ceremonies of joy that her husband Christian had entered with before her.
 
-[@] At her departure, the children wept. But Mr. Great-Heart and Mr. Valiant played upon the welltuned cymbal and harp for joy. So all departed to their respective places.
+[@] At her departure, the children wept. But Mr. Great-Heart and Mr. Valiant-for-truth played upon the welltuned cymbal and harp for joy. So all departed to their respective places.
 
 [@] When days had many a post were sent for…
 &lt;&lt;include &quot;30-BE&quot;&gt;&gt;
@@ -8645,7 +8723,7 @@ to welcome the pilgrims as they went up, and followed one another in at the [[be
 
 [269] I am sent for, and God shall surely visit you also.
 
-[@] So he desired Mr. Valiant to make his will. And because he had nothing to bequeath to them that should survive him but his crutches, and his good wishes, therefore thus he said, 
+[@] So he desired Mr. Valiant-for-truth to make his will. And because he had nothing to bequeath to them that should survive him but his crutches, and his good wishes, therefore thus he said, 
 
 [269] These crutches I bequeath to my son that shall tread in my steps, with a hundred warm wishes that he may prove better than I have been.
 
@@ -8721,7 +8799,7 @@ to welcome the pilgrims as they went up, and followed one another in at the [[be
 
 [@] The last words of Mr. Honest were,
 
-[261] Grace reigns!
+[261] &amp;#x47;&amp;#x72;&amp;#x61;&amp;#x63;&amp;#x65; reigns!
 
 [@] So he left the world.
 &lt;&lt;include &quot;30-BE&quot;&gt;&gt;</tw-passagedata><tw-passagedata pid="790" name="Ecclesiastes 12:4 KJV" tags="bible" position="3600,6375" size="100,100">And the doors shall be shut in the streets, when the sound of the grinding is low, and he shall rise up at the voice of the bird, and all the daughters of musick shall be brought low;</tw-passagedata><tw-passagedata pid="791" name="30-BE-291" tags="moment" position="3025,6375" size="100,100">[@] After this it was noised abroad that Mr. Valiant-for-truth was taken with a summons by the same post as the other, and had this for a token that the summons was true,
