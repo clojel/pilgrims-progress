@@ -355,7 +355,7 @@ span[data-do-tags^="rename"] .macro-textbox + .macro-button::before {
 }
 .passage a#cycle-select-entry::before,
 #menu-story a[data-passage$="journal"]::before {
-	content: "\f28b";
+	content: "\f10d";
 }
 #menu-story a[data-passage$="names"]::before {
 	content: "🎭︎";
@@ -452,6 +452,11 @@ span[data-do-tags^="rename"] .macro-textbox + .macro-button::before {
 
 .passage ol ol {
 	list-style-type: lower-roman;
+}
+
+.passage ul {
+	list-style-type: "→ "; 
+	font-family: inherit;
 }
 
 .passage #story-title small {
