@@ -400,9 +400,7 @@ span[data-do-tags^="rename"] .macro-textbox + .macro-button::before {
 }
 
 .passage label, 
-.passage .info,
-.passage .discovered,
-.passage .discovered + cite {
+.passage .info {
 	color: var(--text-dim);
 }
 .passage .tag a {
@@ -444,6 +442,9 @@ span[data-do-tags^="rename"] .macro-textbox + .macro-button::before {
 .passage .macro-linkprepend-insert br,
 .passage .macro-linkreplace-insert br {
 	display: none;
+}
+.passage p:has(+ blockquote) {
+	margin-bottom: 0;
 }
 
 .passage ol {
@@ -2415,7 +2416,7 @@ And with that I saw many catched up and __carried away__ (1 Thessalonians 4:16-1
 
 [@] Then I saw in my dream, that these good companions, when Christian was got down to the bottom of the hill, gave him a loaf of bread, a bottle of wine, and a cluster of raisins; and then he went on his way,
 &gt; &lt;&lt;journal &quot;Difficulty in hindsight&quot;&gt;&gt;
-[@] But now, in [[this valley of Humiliationy|04-HU-1-44]], poor Christian was hard put to it; for he had gone but a little way before he espied a foul fiend coming over the field to meet him: his name is Apollyon.</tw-passagedata><tw-passagedata pid="177" name="04-HU-1-44" tags="moment valley_#1" position="800,2150" size="100,100">[@] Then did Christian begin to be afraid, and to cast in his mind whether to go back, or to stand his ground. But he considered again, that he had no armor for his back, and therefore thought that to turn the back to him might give him greater advantage with ease to pierce him with his darts; therefore he resolved to venture and stand his ground: for, thought he,
+[@] But now, in [[this valley of Humiliation|04-HU-1-44]], poor Christian was hard put to it; for he had gone but a little way before he espied a foul fiend coming over the field to meet him: his name is Apollyon.</tw-passagedata><tw-passagedata pid="177" name="04-HU-1-44" tags="moment valley_#1" position="800,2150" size="100,100">[@] Then did Christian begin to be afraid, and to cast in his mind whether to go back, or to stand his ground. But he considered again, that he had no armor for his back, and therefore thought that to turn the back to him might give him greater advantage with ease to pierce him with his darts; therefore he resolved to venture and stand his ground: for, thought he,
 
 [1] Had I no more in mine eye than the saving of my life, it would be the best way to stand.
 
@@ -2784,10 +2785,11 @@ So __I shut mine eyes__ (Job 31:1), because I would not be bewitched with her lo
 [57]  I am going to the same place.
 
 [51] That is well; then I hope we shall have your good company?
+[1] (...)
 
 [57] With a very good will, will I be your companion.
 &lt;&lt;include &quot;05-DI-1-51-57&quot;&gt;&gt;
-[@] Thus they went on, talking of what they had seen by the way, and so made that way easy, which would otherwise no doubt have been tedious to them, for now they went through [[a wilderness|06-WI-1-2-51]].</tw-passagedata><tw-passagedata pid="225" name="05-DI-1-51-57" tags="optional" position="800,2575" size="100,100">* [[Faithfull and Talkative|05-DI-51-57]]
+[@] Thus they went on, talking of what they had seen by the way, and so made that way easy, which would otherwise no doubt have been tedious to them, for now they went through [[a wilderness|06-WI-1-2-51]].</tw-passagedata><tw-passagedata pid="225" name="05-DI-1-51-57" tags="optional" position="800,2575" size="100,100">* [[Faithful and Talkative|05-DI-51-57]]
 * [[Faithful and Christian|05-DI-1-51]]
 * [[Faithful and Talkative again|05-CH-51-57]]
 * [[Christian and Faithful again|05-RO-1-51]]</tw-passagedata><tw-passagedata pid="226" name="05-DI-51-57" tags="moment wilderness" position="425,2750" size="100,100">[51] Come on, then, and let us go together, and let us spend our time in discoursing of things that are profitable.
